@@ -4,6 +4,7 @@ function App() {
   const [password, setPassword] = useState('')
   const [loginMessage, setLoginMessage] = useState('')
   const [loginMessageType, setLoginMessageType] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
 
 
   const handleLogin = (event) => {
@@ -49,13 +50,19 @@ function App() {
       </label>
 
       <input
-      type="password"
+      type={showPassword ? 'text' : 'password'}
       value={password}
       onChange={(event) => setPassword(event.target.value)}
       placeholder="Enter your password"
      
      className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2.5 text-white outline-none"
       />
+      <button
+      type="button"
+      onClick={() => setShowPassword(!showPassword)}
+      >
+      {showPassword ? 'Hide' : 'Show'}
+      </button>
 
       <button
       type="submit"
