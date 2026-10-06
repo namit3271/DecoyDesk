@@ -3,15 +3,21 @@ function App() {
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [loginMessage, setLoginMessage] = useState('')
+  const [loginMessageType, setLoginMessageType] = useState('')
+
 
   const handleLogin = (event) => {
   event.preventDefault()
   setLoginMessage('')
+  setLoginMessageType('')
+
 
   if (!username || !password) {
+    setLoginMessageType('error')
     setLoginMessage('Username and password are required')
     return
   }
+  setLoginMessageType('success')
   setLoginMessage('Login details accepted')
 }
   return (
@@ -34,7 +40,7 @@ function App() {
       value={username}
       onChange={(event) => setUsername(event.target.value)}
       placeholder="Enter your username"
-      required
+     
       className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2.5 text-white outline-none"/>
 
       
@@ -47,7 +53,7 @@ function App() {
       value={password}
       onChange={(event) => setPassword(event.target.value)}
       placeholder="Enter your password"
-      required
+     
      className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2.5 text-white outline-none"
       />
 
@@ -59,7 +65,10 @@ function App() {
       Login
       </button>
       {loginMessage && (
-      <p className="mt-3 text-sm text-red-400">
+      <p className={`mt-3 text-sm ${
+             loginMessageType === 'success' ? 'text-green-400' : 'text-red-400'
+            }`}>
+
       {loginMessage}
       </p>
        )}
