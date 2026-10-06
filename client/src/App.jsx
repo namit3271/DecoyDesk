@@ -20,7 +20,7 @@ function App() {
       <h1 className="text-4xl font-bold tracking-wide text-white">DECOYDESK</h1>
       <p className="mt-2 text-slate-400">Interactive Cyber-Deception And Attack Analysis</p>
       </div>
-      <div className="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900 p-6 shadow-xl"></div>
+      <div className="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900 p-6 shadow-xl">
       <h2 className="text-2xl font-semibold text-white">Secure Login</h2>
       <div className="mt-6">
       <label className="mb-2 block text-sm font-medium text-slate-300">
@@ -32,20 +32,27 @@ function App() {
       value={username}
       onChange={(event) => setUsername(event.target.value)}
       placeholder="Enter your username"
+      required
       className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2.5 text-white outline-none"/>
+
+      
+      <label className="mb-2 mt-4 block text-sm font-medium text-slate-300">
+      Password
+      </label>
 
       <input
       type="password"
       value={password}
       onChange={(event) => setPassword(event.target.value)}
       placeholder="Enter your password"
-      className="..."
+      required
+     className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2.5 text-white outline-none"
       />
 
       <button
       type="button"
       onClick={handleLogin}
-      className="..."
+      className="mt-5 w-full rounded-lg bg-blue-600 px-4 py-2.5 font-semibold text-white transition hover:bg-blue-700"
       >
       Login
       </button>
@@ -55,7 +62,7 @@ function App() {
       </p>
        )}
       
-      
+      </div>
       </div>
       </section>
 
