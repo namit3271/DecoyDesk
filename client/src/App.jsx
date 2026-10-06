@@ -11,6 +11,7 @@ function App() {
     setLoginMessage('Username and password are required')
     return
   }
+  setLoginMessage('Login details accepted')
 }
   return (
     <>
