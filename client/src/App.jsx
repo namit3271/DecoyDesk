@@ -4,7 +4,8 @@ function App() {
   const [password, setPassword] = useState('')
   const [loginMessage, setLoginMessage] = useState('')
 
-  const handleLogin = () => {
+  const handleLogin = (event) => {
+  event.preventDefault()
   setLoginMessage('')
 
   if (!username || !password) {
@@ -23,6 +24,7 @@ function App() {
       <div className="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900 p-6 shadow-xl">
       <h2 className="text-2xl font-semibold text-white">Secure Login</h2>
       <div className="mt-6">
+      <form onSubmit={handleLogin}>
       <label className="mb-2 block text-sm font-medium text-slate-300">
        Username
       </label>
@@ -50,8 +52,8 @@ function App() {
       />
 
       <button
-      type="button"
-      onClick={handleLogin}
+      type="submit"
+     
       className="mt-5 w-full rounded-lg bg-blue-600 px-4 py-2.5 font-semibold text-white transition hover:bg-blue-700"
       >
       Login
@@ -61,9 +63,10 @@ function App() {
       {loginMessage}
       </p>
        )}
+      </form>
+      </div>
+      </div>
       
-      </div>
-      </div>
       </section>
 
      
