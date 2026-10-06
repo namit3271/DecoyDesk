@@ -2,7 +2,16 @@ import { useState } from 'react'
 function App() {
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
+  const [loginMessage, setLoginMessage] = useState('')
 
+  const handleLogin = () => {
+  setLoginMessage('')
+
+  if (!username || !password) {
+    setLoginMessage('Username and password are required')
+    return
+  }
+}
   return (
     <>
       <section className="min-h-screen flex flex-col items-center justify-center gap-6 px-4 bg-slate-950">
@@ -31,6 +40,19 @@ function App() {
       placeholder="Enter your password"
       className="..."
       />
+
+      <button
+      type="button"
+      onClick={handleLogin}
+      className="..."
+      >
+      Login
+      </button>
+      {loginMessage && (
+      <p className="mt-3 text-sm text-red-400">
+      {loginMessage}
+      </p>
+       )}
       
       
       </div>
