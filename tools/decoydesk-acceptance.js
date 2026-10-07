@@ -103,11 +103,16 @@ async function main() {
     }
     console.log('ACCEPTANCE_SMOKES=PASS')
 
+    const frontendEnv = {
+      ...env,
+      NODE_ENV: 'production',
+    }
+
     run(
       process.execPath,
       [path.join(CLIENT_DIR, 'node_modules', 'eslint', 'bin', 'eslint.js'), '.'],
       CLIENT_DIR,
-      env
+      frontendEnv
     )
     console.log('ACCEPTANCE_LINT=PASS')
 
@@ -115,7 +120,7 @@ async function main() {
       process.execPath,
       [path.join(CLIENT_DIR, 'node_modules', 'vite', 'bin', 'vite.js'), 'build'],
       CLIENT_DIR,
-      env
+      frontendEnv
     )
     console.log('ACCEPTANCE_FRONTEND_BUILD=PASS')
 

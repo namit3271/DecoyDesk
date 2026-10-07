@@ -2,9 +2,10 @@ const { app, BrowserWindow } = require('electron')
 const path = require('path')
 
 const DEV_URL = process.env.DECOYDESK_CLIENT_URL || 'http://localhost:5173'
+const USE_DIST_BUILD = process.env.DECOYDESK_USE_DIST === 'true'
 
 function isAllowedNavigation(url) {
-  if (app.isPackaged) return url.startsWith('file://')
+  if (app.isPackaged || USE_DIST_BUILD) return url.startsWith('file://')
   return url.startsWith(DEV_URL)
 }
 
@@ -38,7 +39,7 @@ function createWindow() {
     window.show()
   })
 
-  if (app.isPackaged) {
+  if (app.isPackaged || USE_DIST_BUILD) {
     window.loadFile(path.join(__dirname, '..', 'client', 'dist', 'index.html'))
   } else {
     window.loadURL(DEV_URL)
