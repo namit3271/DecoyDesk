@@ -3,6 +3,7 @@ import Dashboard from './components/Dashboard'
 import ReplayPanel from './components/ReplayPanel'
 import SecurityTools from './components/SecurityTools'
 import MitrePanel from './components/MitrePanel'
+import StatusPill from './components/StatusPill'
 import api from './services/api'
 
 function App() {
@@ -198,22 +199,77 @@ function App() {
   return (
     <section className="min-h-screen bg-slate-950 px-4 py-8 text-white">
       <div className="mx-auto max-w-7xl">
-        <header className="mb-8 text-center">
-          <h1 className="text-4xl font-bold tracking-wide">DECOYDESK</h1>
-          <p className="mt-2 text-slate-400">
-            Interactive Cyber-Deception And Attack Analysis
-          </p>
-          <p
-            className={`mt-3 text-sm font-medium ${
-              backendStatus === 'online'
-                ? 'text-green-400'
-                : backendStatus === 'offline'
-                  ? 'text-red-400'
-                  : 'text-yellow-400'
-            }`}
-          >
-            Backend: {backendStatus}
-          </p>
+        <header className="mb-8">
+          <div className="flex flex-col gap-6 rounded-2xl border border-slate-800 bg-slate-900/80 p-6 shadow-2xl backdrop-blur sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <div className="flex items-center gap-3">
+                <span className="h-3 w-3 rounded-full bg-cyan-400 shadow-lg shadow-cyan-400/40" />
+                <p className="text-xs font-semibold uppercase tracking-[0.28em] text-cyan-300">
+                  Security Operations Lab
+                </p>
+              </div>
+              <h1 className="mt-2 text-4xl font-bold tracking-tight text-white sm:text-5xl">
+                DECOYDESK
+              </h1>
+              <p className="mt-2 max-w-2xl text-sm text-slate-400">
+                Interactive cyber-deception and attack-analysis platform.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap gap-2 text-xs">
+              <StatusPill
+                label="Backend"
+                value={backendStatus}
+                tone={
+                  backendStatus === 'online'
+                    ? 'green'
+                    : backendStatus === 'offline'
+                      ? 'red'
+                      : 'amber'
+                }
+              />
+              {currentUser && (
+                <StatusPill label="Role" value={currentUser.role} tone="blue" />
+              )}
+              {currentSession && (
+                <StatusPill
+                  label="Mode"
+                  value={currentSession.mode}
+                  tone={currentSession.mode === 'DECEPTION' ? 'red' : 'slate'}
+                />
+              )}
+              {window.decoyDesk?.desktop && (
+                <StatusPill label="Runtime" value="Electron" tone="purple" />
+              )}
+            </div>
+          </div>
+
+          {currentSession && (
+            <section className="mt-4 rounded-2xl border border-slate-800 bg-slate-900 p-4">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <p className="text-xs uppercase tracking-[0.18em] text-slate-500">
+                    Session risk
+                  </p>
+                  <p className="mt-1 text-sm text-slate-300">
+                    Session {currentSession.id.slice(0, 8)} · {currentSession.status}
+                  </p>
+                </div>
+                <p className="text-xl font-bold text-white">
+                  {currentSession.riskScore ?? 0}
+                  <span className="ml-2 text-xs font-medium uppercase tracking-wide text-slate-500">
+                    / 100 · {currentSession.riskLevel || 'LOW'}
+                  </span>
+                </p>
+              </div>
+              <div className="mt-3 h-2 overflow-hidden rounded-full bg-slate-800">
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-emerald-400 via-amber-400 to-red-500 transition-all duration-500"
+                  style={{ width: `${Math.min(currentSession.riskScore ?? 0, 100)}%` }}
+                />
+              </div>
+            </section>
+          )}
         </header>
 
         {currentUser && currentSession && dashboardData ? (
