@@ -3,6 +3,7 @@ const crypto = require('crypto')
 const jwt = require('jsonwebtoken')
 const db = require('../db/init')
 const { jwtSecret, jwtExpiresIn } = require('../config')
+const { assessInitialRisk } = require('./riskService')
 
 async function createUser({ username, password, role = 'USER' }) {
   const passwordHash = await bcrypt.hash(password, 12)
@@ -28,17 +29,45 @@ async function authenticateUser(username, password) {
 }
 
 function createSession(user, request) {
+  const riskAssessment = assessInitialRisk(request, user.username)
   const sessionId = crypto.randomUUID()
 
-  db.prepare(
-    'INSERT INTO sessions (id, user_id, role, risk_score, risk_level, mode, status, ip_address, user_agent, last_activity_at) VALUES (?, ?, ?, 0, \'LOW\', \'NORMAL\', \'ACTIVE\', ?, ?, CURRENT_TIMESTAMP)'
-  ).run(
-    sessionId,
-    user.id,
-    user.role,
-    request.ip,
-    request.get('user-agent') || null
-  )
+  const createSessionTransaction = db.transaction(() => {
+    db.prepare(
+      'INSERT INTO sessions (id, user_id, role, risk_score, risk_level, mode, status, ip_address, user_agent, last_activity_at) VALUES (?, ?, ?, ?, ?, ?, \'ACTIVE\', ?, ?, CURRENT_TIMESTAMP)'
+    ).run(
+      sessionId,
+      user.id,
+      user.role,
+      riskAssessment.score,
+      riskAssessment.level,
+      'NORMAL',
+      request.ip,
+      request.get('user-agent') || null
+    )
+
+    db.prepare(
+      'INSERT INTO risk_assessments (session_id, stage, risk_score, risk_level, reasons_json) VALUES (?, \'INITIAL\', ?, ?, ?)'
+    ).run(
+      sessionId,
+      riskAssessment.score,
+      riskAssessment.level,
+      JSON.stringify(riskAssessment.reasons)
+    )
+
+    db.prepare(
+      'INSERT INTO audit_logs (user_id, session_id, action, target_type, target_id, details_json) VALUES (?, ?, ?, ?, ?, ?)'
+    ).run(
+      user.id,
+      sessionId,
+      'INITIAL_RISK_ASSESSMENT',
+      'SESSION',
+      sessionId,
+      JSON.stringify(riskAssessment)
+    )
+  })
+
+  createSessionTransaction()
 
   return db.prepare(
     'SELECT id, role, risk_score, risk_level, mode, status, started_at FROM sessions WHERE id = ?'

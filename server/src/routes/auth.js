@@ -65,6 +65,9 @@ router.post('/login', async (req, res) => {
 
     const session = createSession(user, req)
     const token = createToken(user, session)
+    const initialRisk = db.prepare(
+      'SELECT reasons_json FROM risk_assessments WHERE session_id = ? AND stage = \'INITIAL\' ORDER BY created_at DESC LIMIT 1'
+    ).get(session.id)
 
     db.prepare(
       'INSERT INTO audit_logs (user_id, session_id, action, target_type, target_id) VALUES (?, ?, ?, ?, ?)'
@@ -84,6 +87,7 @@ router.post('/login', async (req, res) => {
         riskLevel: session.risk_level,
         mode: session.mode,
         status: session.status,
+        reasons: JSON.parse(initialRisk?.reasons_json || '[]'),
       },
     })
   } catch (error) {

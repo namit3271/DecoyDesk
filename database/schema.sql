@@ -29,6 +29,18 @@ CREATE TABLE IF NOT EXISTS sessions (
   FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
 
+CREATE TABLE IF NOT EXISTS risk_assessments (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  session_id TEXT NOT NULL,
+  stage TEXT NOT NULL CHECK (stage IN ('INITIAL', 'CONTINUOUS')),
+  risk_score INTEGER NOT NULL CHECK (risk_score BETWEEN 0 AND 100),
+  risk_level TEXT NOT NULL
+    CHECK (risk_level IN ('LOW', 'MEDIUM', 'HIGH', 'CRITICAL')),
+  reasons_json TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE CASCADE
+);
+
 CREATE TABLE IF NOT EXISTS assets (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
@@ -104,6 +116,7 @@ CREATE TABLE IF NOT EXISTS audit_logs (
 );
 
 CREATE INDEX IF NOT EXISTS idx_sessions_user_id ON sessions(user_id);
+CREATE INDEX IF NOT EXISTS idx_risk_assessments_session_created ON risk_assessments(session_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_sessions_status ON sessions(status);
 CREATE INDEX IF NOT EXISTS idx_events_session_created ON events(session_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_events_asset_id ON events(asset_id);
