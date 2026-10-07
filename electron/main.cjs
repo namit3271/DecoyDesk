@@ -1,0 +1,62 @@
+const { app, BrowserWindow } = require('electron')
+const path = require('path')
+
+const DEV_URL = process.env.DECOYDESK_CLIENT_URL || 'http://localhost:5173'
+
+function isAllowedNavigation(url) {
+  if (app.isPackaged) return url.startsWith('file://')
+  return url.startsWith(DEV_URL)
+}
+
+function createWindow() {
+  const window = new BrowserWindow({
+    width: 1440,
+    height: 920,
+    minWidth: 1100,
+    minHeight: 700,
+    show: false,
+    autoHideMenuBar: true,
+    backgroundColor: '#0b1020',
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      webSecurity: true,
+    },
+  })
+
+  window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+
+  window.webContents.on('will-navigate', (event, url) => {
+    if (!isAllowedNavigation(url)) {
+      event.preventDefault()
+    }
+  })
+
+  window.once('ready-to-show', () => {
+    window.show()
+  })
+
+  if (app.isPackaged) {
+    window.loadFile(path.join(__dirname, '..', 'client', 'dist', 'index.html'))
+  } else {
+    window.loadURL(DEV_URL)
+  }
+}
+
+app.whenReady().then(() => {
+  createWindow()
+
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) {
+      createWindow()
+    }
+  })
+})
+
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') {
+    app.quit()
+  }
+})
