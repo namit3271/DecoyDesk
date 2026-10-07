@@ -47,6 +47,11 @@ function recordEvent({
     ? [applyPolicy(sessionId)]
     : []
 
+  const { createDetectionAlert } = require('./alertService')
+  const alerts = detections.map((detection, index) =>
+    createDetectionAlert(sessionId, detection, riskUpdates[index])
+  )
+
   db.prepare(
     "UPDATE sessions SET last_activity_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'ACTIVE'"
   ).run(sessionId)
@@ -60,6 +65,7 @@ function recordEvent({
     detections,
     riskUpdates,
     policyChanges,
+    alerts,
   }
 }
 

@@ -1,0 +1,31 @@
+const express = require('express')
+const authenticateToken = require('../middleware/auth')
+const {
+  getSessionAlerts,
+  acknowledgeAlert,
+} = require('../services/alertService')
+
+const router = express.Router()
+
+router.get('/', authenticateToken, (req, res) => {
+  const limit = Number(req.query.limit) || 100
+
+  return res.json({
+    alerts: getSessionAlerts(req.auth.sessionId, limit),
+  })
+})
+
+router.post('/:alertId/acknowledge', authenticateToken, (req, res) => {
+  const alert = acknowledgeAlert(
+    req.auth.sessionId,
+    Number(req.params.alertId)
+  )
+
+  if (!alert) {
+    return res.status(404).json({ message: 'Open alert not found' })
+  }
+
+  return res.json({ alert })
+})
+
+module.exports = router
