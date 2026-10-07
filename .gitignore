@@ -1,3 +1,6 @@
 node_modules/
 .env
 logs/
+database/*.db
+database/*.db-shm
+database/*.db-wal
