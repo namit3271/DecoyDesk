@@ -122,6 +122,26 @@ router.get('/me', authenticateToken, (req, res) => {
   })
 })
 
+router.get('/sessions', authenticateToken, (req, res) => {
+  const sessions = db.prepare(
+    'SELECT id, role, risk_score, risk_level, mode, status, started_at, ended_at, last_activity_at FROM sessions WHERE user_id = ? ORDER BY started_at DESC'
+  ).all(req.auth.userId)
+
+  return res.json({ sessions })
+})
+
+router.post('/heartbeat', authenticateToken, (req, res) => {
+  db.prepare(
+    'UPDATE sessions SET last_activity_at = CURRENT_TIMESTAMP WHERE id = ? AND status = \'ACTIVE\''
+  ).run(req.auth.sessionId)
+
+  const session = db.prepare(
+    'SELECT id, risk_score, risk_level, mode, status, started_at, last_activity_at FROM sessions WHERE id = ?'
+  ).get(req.auth.sessionId)
+
+  return res.json({ session })
+})
+
 router.post('/logout', authenticateToken, (req, res) => {
   endSession(req.auth.sessionId)
   return res.json({ message: 'Session ended successfully' })
