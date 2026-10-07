@@ -37,6 +37,10 @@ function recordEvent({
 
   const { evaluateSession } = require('./detectionService')
   const detections = evaluateSession(sessionId)
+  const { applyDetectionRisk } = require('./riskService')
+  const riskUpdates = detections.map((detection) =>
+    applyDetectionRisk(sessionId, detection)
+  )
 
   db.prepare(
     "UPDATE sessions SET last_activity_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'ACTIVE'"
@@ -49,6 +53,7 @@ function recordEvent({
   return {
     event,
     detections,
+    riskUpdates,
   }
 }
 
