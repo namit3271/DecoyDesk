@@ -1,11 +1,30 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import api from './services/api'
 function App() {
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [loginMessage, setLoginMessage] = useState('')
   const [loginMessageType, setLoginMessageType] = useState('')
   const [showPassword, setShowPassword] = useState(false)
+  const [backendStatus, setBackendStatus] = useState('checking')
 
+  useEffect(() => {
+  const checkBackend = async () => {
+    try {
+      const response = await api.get('/api/health')
+
+      if (response.data.status === 'ok') {
+        setBackendStatus('online')
+      } else {
+        setBackendStatus('error')
+      }
+    } catch {
+      setBackendStatus('offline')
+    }
+  }
+
+  checkBackend()
+}, [])
 
   const handleLogin = (event) => {
   event.preventDefault()
@@ -27,6 +46,18 @@ function App() {
       <div>
       <h1 className="text-4xl font-bold tracking-wide text-white">DECOYDESK</h1>
       <p className="mt-2 text-slate-400">Interactive Cyber-Deception And Attack Analysis</p>
+      <p
+      className={`mt-3 text-sm font-medium ${
+      backendStatus === 'online'
+      ? 'text-green-400'
+      : backendStatus === 'offline'
+        ? 'text-red-400'
+        : 'text-yellow-400'
+      }`}
+      >
+      Backend: {backendStatus}
+      </p>
+
       </div>
       <div className="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900 p-6 shadow-xl">
       <h2 className="text-2xl font-semibold text-white">Secure Login</h2>
