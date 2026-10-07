@@ -15,6 +15,7 @@ function SecurityTools({ role, onRefresh }) {
   const [eventType, setEventType] = useState('')
   const [severity, setSeverity] = useState('')
   const [runningScenario, setRunningScenario] = useState('')
+  const [demoStep, setDemoStep] = useState(0)
   const [message, setMessage] = useState('')
   const [rules, setRules] = useState([])
   const [auditLogs, setAuditLogs] = useState([])
@@ -86,6 +87,47 @@ function SecurityTools({ role, onRefresh }) {
     } catch (error) {
       setMessage(
         error.response?.data?.message || 'Unable to run scenario'
+      )
+    } finally {
+      setRunningScenario('')
+    }
+  }
+
+  const runFullAttackChain = async () => {
+    setRunningScenario('FULL_ATTACK_CHAIN')
+    setDemoStep(1)
+    setMessage('Step 1/3: generating suspicious activity...')
+
+    try {
+      const burstResponse = await api.post('/api/simulator/run', {
+        scenario: 'SUSPICIOUS_BURST',
+      })
+
+      const burstDetections = burstResponse.data.steps.flatMap(
+        (step) => step.detections || []
+      )
+
+      if (!burstDetections.length) {
+        throw new Error('The suspicious-burst scenario did not produce a detection')
+      }
+
+      await onRefresh()
+      setDemoStep(2)
+      setMessage('Step 2/3: risk increased and deception policy was applied.')
+
+      await api.post('/api/simulator/run', {
+        scenario: 'DECOY_INTERACTION',
+      })
+
+      await onRefresh()
+      setDemoStep(3)
+      setMessage('Step 3/3: decoy interaction captured. Full attack story is ready for replay and analysis.')
+      await Promise.all([loadInvestigation(), loadAdminTools()])
+    } catch (error) {
+      setMessage(
+        error.response?.data?.message ||
+          error.message ||
+          'Unable to run the full attack chain'
       )
     } finally {
       setRunningScenario('')
@@ -164,6 +206,11 @@ function SecurityTools({ role, onRefresh }) {
             loading={runningScenario === 'DECOY_INTERACTION'}
             onClick={() => runScenario('DECOY_INTERACTION')}
           />
+          <ScenarioButton
+            label="Run full attack chain"
+            loading={runningScenario === 'FULL_ATTACK_CHAIN'}
+            onClick={runFullAttackChain}
+          />
           <button
             type="button"
             onClick={exportReport}
@@ -172,6 +219,32 @@ function SecurityTools({ role, onRefresh }) {
             Export incident report
           </button>
         </div>
+
+        {demoStep > 0 && (
+          <div className="mt-5 grid gap-2 sm:grid-cols-3">
+            {[
+              'Suspicious burst',
+              'Risk + policy',
+              'Decoy interaction',
+            ].map((step, index) => (
+              <div
+                key={step}
+                className={`rounded-lg border px-3 py-3 ${
+                  demoStep >= index + 1
+                    ? 'border-cyan-800 bg-cyan-950/30'
+                    : 'border-slate-800 bg-slate-950'
+                }`}
+              >
+                <p className="text-[10px] uppercase tracking-wide text-slate-500">
+                  Step {index + 1}
+                </p>
+                <p className="mt-1 text-sm font-medium text-slate-200">
+                  {step}
+                </p>
+              </div>
+            ))}
+          </div>
+        )}
 
         {message && (
           <p className="mt-4 text-sm text-cyan-300">{message}</p>
