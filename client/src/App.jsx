@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import Dashboard from './components/Dashboard'
+import ReplayPanel from './components/ReplayPanel'
 import api from './services/api'
 
 function App() {
@@ -273,6 +274,8 @@ function App() {
                 </div>
               )}
             </section>
+
+            <ReplayPanel sessionId={sessionId} />
 
             {selectedAsset && (
               <section className="rounded-2xl border border-blue-900/50 bg-slate-900 p-6 shadow-xl">
