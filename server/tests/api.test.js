@@ -77,6 +77,12 @@ describe('DecoyDesk API', () => {
       expect(mitre.status).toBe(200)
       expect(mitre.body.mappings).toEqual(expect.any(Array))
       expect(mitre.body.mappings.some((item) => item.techniqueId === 'T1078')).toBe(true)
+
+      const csv = await request(app).get('/api/reports/incident.csv').set(auth)
+      expect(csv.status).toBe(200)
+      expect(csv.headers['content-type']).toMatch(/text\/csv/)
+      expect(csv.headers['content-disposition']).toMatch(/decoydesk-incident-evidence\.csv/)
+      expect(csv.text).toMatch(/"record_type","record_id","timestamp"/)
     } finally {
       db.prepare('DELETE FROM users WHERE id = ?').run(user.id)
     }

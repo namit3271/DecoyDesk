@@ -134,23 +134,39 @@ function SecurityTools({ role, onRefresh }) {
     }
   }
 
+  const downloadBlob = (blob, filename) => {
+    const url = URL.createObjectURL(blob)
+    const anchor = document.createElement('a')
+    anchor.href = url
+    anchor.download = filename
+    anchor.click()
+    URL.revokeObjectURL(url)
+  }
+
   const exportReport = async () => {
     try {
       const response = await api.get('/api/reports/incident')
-      const blob = new Blob(
-        [JSON.stringify(response.data, null, 2)],
-        { type: 'application/json' }
+      downloadBlob(
+        new Blob([JSON.stringify(response.data, null, 2)], {
+          type: 'application/json',
+        }),
+        'decoydesk-incident-report.json'
       )
-
-      const url = URL.createObjectURL(blob)
-      const anchor = document.createElement('a')
-      anchor.href = url
-      anchor.download = 'decoydesk-incident-report.json'
-      anchor.click()
-      URL.revokeObjectURL(url)
-      setMessage('Incident report exported successfully.')
+      setMessage('JSON incident report exported successfully.')
     } catch {
       setMessage('Unable to export incident report')
+    }
+  }
+
+  const exportEvidenceCsv = async () => {
+    try {
+      const response = await api.get('/api/reports/incident.csv', {
+        responseType: 'blob',
+      })
+      downloadBlob(response.data, 'decoydesk-incident-evidence.csv')
+      setMessage('CSV evidence export completed successfully.')
+    } catch {
+      setMessage('Unable to export CSV evidence')
     }
   }
 
@@ -216,7 +232,14 @@ function SecurityTools({ role, onRefresh }) {
             onClick={exportReport}
             className="rounded-lg border border-slate-700 px-4 py-2 text-sm font-semibold text-slate-200 hover:bg-slate-800"
           >
-            Export incident report
+            Export JSON report
+          </button>
+          <button
+            type="button"
+            onClick={exportEvidenceCsv}
+            className="rounded-lg border border-slate-700 px-4 py-2 text-sm font-semibold text-slate-200 hover:bg-slate-800"
+          >
+            Export CSV evidence
           </button>
         </div>
 

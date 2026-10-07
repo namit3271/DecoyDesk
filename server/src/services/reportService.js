@@ -67,6 +67,68 @@ function getIncidentReport(sessionId) {
   }
 }
 
+function escapeCsv(value) {
+  const text = value === null || value === undefined ? '' : String(value)
+  return '"' + text.replace(/"/g, '""') + '"'
+}
+
+function getIncidentEvidenceCsv(sessionId) {
+  const report = getIncidentReport(sessionId)
+
+  if (!report) return null
+
+  const rows = [
+    ['record_type', 'record_id', 'timestamp', 'classification', 'summary', 'details'],
+  ]
+
+  for (const event of report.events) {
+    rows.push([
+      'EVENT',
+      event.id,
+      event.created_at,
+      event.event_type,
+      event.action,
+      JSON.stringify(event.details),
+    ])
+  }
+
+  for (const detection of report.detections) {
+    rows.push([
+      'DETECTION',
+      detection.id,
+      detection.created_at,
+      'RISK+' + detection.risk_impact,
+      detection.rule_name,
+      JSON.stringify(detection.evidence),
+    ])
+  }
+
+  for (const alert of report.alerts) {
+    rows.push([
+      'ALERT',
+      alert.id,
+      alert.created_at,
+      alert.severity,
+      alert.title,
+      alert.message,
+    ])
+  }
+
+  for (const risk of report.riskTimeline) {
+    rows.push([
+      'RISK',
+      risk.id,
+      risk.created_at,
+      risk.risk_level,
+      risk.stage + ' SCORE=' + risk.risk_score,
+      JSON.stringify(risk.reasons),
+    ])
+  }
+
+  return rows.map((row) => row.map(escapeCsv).join(',')).join('\n') + '\n'
+}
+
 module.exports = {
   getIncidentReport,
+  getIncidentEvidenceCsv,
 }
