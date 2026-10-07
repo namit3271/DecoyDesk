@@ -15,6 +15,7 @@ const replayRoutes = require('./routes/replay')
 const investigationRoutes = require('./routes/investigation')
 const reportRoutes = require('./routes/reports')
 const simulatorRoutes = require('./routes/simulator')
+const mitreRoutes = require('./routes/mitre')
 
 const app = express()
 
@@ -35,6 +36,7 @@ app.use('/api/replay', replayRoutes)
 app.use('/api/investigation', investigationRoutes)
 app.use('/api/reports', reportRoutes)
 app.use('/api/simulator', simulatorRoutes)
+app.use('/api/mitre', mitreRoutes)
 
 app.get('/api/health', (req, res) => {
   const databaseCheck = db.prepare('SELECT 1 AS ok').get()

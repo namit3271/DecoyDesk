@@ -64,8 +64,8 @@ async function main() {
       throw new Error('RISK_SCORE_DID_NOT_INCREASE')
     }
 
-    if (risk.session.risk_level !== 'MEDIUM') {
-      throw new Error('EXPECTED_MEDIUM_RISK_GOT_' + risk.session.risk_level)
+    if (risk.session.risk_level !== 'HIGH') {
+      throw new Error('EXPECTED_HIGH_RISK_GOT_' + risk.session.risk_level)
     }
 
     if (!risk.timeline.some((entry) => entry.stage === 'CONTINUOUS')) {

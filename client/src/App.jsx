@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import Dashboard from './components/Dashboard'
 import ReplayPanel from './components/ReplayPanel'
 import SecurityTools from './components/SecurityTools'
+import MitrePanel from './components/MitrePanel'
 import api from './services/api'
 
 function App() {
@@ -219,7 +220,7 @@ function App() {
           <div className="space-y-6">
             <Dashboard
               data={dashboardData}
-              onRefresh={loadSessionData}
+              onRefresh={() => loadSessionData(sessionId)}
               onLogout={handleLogout}
             />
 
@@ -282,6 +283,8 @@ function App() {
               role={currentUser.role}
               onRefresh={() => loadSessionData(sessionId)}
             />
+
+            <MitrePanel sessionId={sessionId} />
 
             {selectedAsset && (
               <section className="rounded-2xl border border-blue-900/50 bg-slate-900 p-6 shadow-xl">
