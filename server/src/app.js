@@ -2,6 +2,8 @@ const express = require('express')
 const cors = require('cors')
 const db = require('./db/init')
 const authRoutes = require('./routes/auth')
+const adminRoutes = require('./routes/admin')
+const analystRoutes = require('./routes/analyst')
 
 const app = express()
 

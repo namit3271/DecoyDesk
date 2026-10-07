@@ -14,7 +14,7 @@ function authenticateToken(req, res, next) {
   try {
     const payload = jwt.verify(token, jwtSecret)
     const session = db.prepare(
-      'SELECT id, user_id, status FROM sessions WHERE id = ?'
+      'SELECT id, user_id, role, status FROM sessions WHERE id = ?'
     ).get(payload.sessionId)
 
     if (!session || session.status !== 'ACTIVE' || session.user_id !== payload.sub) {
@@ -24,7 +24,7 @@ function authenticateToken(req, res, next) {
     req.auth = {
       userId: payload.sub,
       username: payload.username,
-      role: payload.role,
+      role: session.role,
       sessionId: payload.sessionId,
     }
 
