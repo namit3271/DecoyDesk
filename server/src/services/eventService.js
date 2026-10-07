@@ -42,6 +42,11 @@ function recordEvent({
     applyDetectionRisk(sessionId, detection)
   )
 
+  const { applyPolicy } = require('./policyService')
+  const policyChanges = detections.length
+    ? [applyPolicy(sessionId)]
+    : []
+
   db.prepare(
     "UPDATE sessions SET last_activity_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'ACTIVE'"
   ).run(sessionId)
@@ -54,6 +59,7 @@ function recordEvent({
     event,
     detections,
     riskUpdates,
+    policyChanges,
   }
 }
 

@@ -11,7 +11,7 @@ function seedDetectionRules() {
         threshold: 5,
         windowSeconds: 30,
       },
-      riskImpact: 25,
+      riskImpact: 55,
     },
     {
       name: 'DECOY_ASSET_INTERACTION',
@@ -25,7 +25,7 @@ function seedDetectionRules() {
   ]
 
   const insert = db.prepare(
-    'INSERT OR IGNORE INTO detection_rules (name, description, config_json, risk_impact) VALUES (?, ?, ?, ?)'
+    'INSERT INTO detection_rules (name, description, config_json, risk_impact) VALUES (?, ?, ?, ?) ON CONFLICT(name) DO UPDATE SET description = excluded.description, config_json = excluded.config_json, risk_impact = excluded.risk_impact'
   )
 
   const seed = db.transaction(() => {
