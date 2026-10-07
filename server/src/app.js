@@ -1,6 +1,8 @@
 const express = require('express')
 const cors = require('cors')
+const helmet = require('helmet')
 const db = require('./db/init')
+const { nodeEnv, allowedOrigins } = require('./config')
 const authRoutes = require('./routes/auth')
 const adminRoutes = require('./routes/admin')
 const analystRoutes = require('./routes/analyst')
@@ -19,8 +21,29 @@ const mitreRoutes = require('./routes/mitre')
 
 const app = express()
 
-app.use(cors())
-app.use(express.json())
+app.disable('x-powered-by')
+app.use(helmet())
+app.use(
+  cors({
+    origin(origin, callback) {
+      if (!origin) return callback(null, true)
+
+      if (allowedOrigins.includes('*') || allowedOrigins.includes(origin)) {
+        return callback(null, true)
+      }
+
+      if (
+        nodeEnv !== 'production' &&
+        /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)
+      ) {
+        return callback(null, true)
+      }
+
+      return callback(new Error('CORS origin not allowed'))
+    },
+  })
+)
+app.use(express.json({ limit: '100kb' }))
 
 app.use('/api/auth', authRoutes)
 app.use('/api/admin', adminRoutes)
@@ -46,6 +69,17 @@ app.get('/api/health', (req, res) => {
     message: 'DecoyDesk backend is running',
     database: databaseCheck.ok === 1 ? 'ok' : 'error',
   })
+})
+
+app.use((error, req, res, next) => {
+  if (res.headersSent) return next(error)
+
+  if (error.message === 'CORS origin not allowed') {
+    return res.status(403).json({ message: 'Request origin is not allowed' })
+  }
+
+  console.error(error)
+  return res.status(500).json({ message: 'Internal server error' })
 })
 
 module.exports = app

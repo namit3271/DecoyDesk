@@ -1,10 +1,17 @@
 const express = require('express')
 const authenticateToken = require('../middleware/auth')
-const { recordEvent, getSessionEvents } = require('../services/eventService')
+const { validateEventPayload } = require('../middleware/validation')
+const { recordEvent, getSessionEvents, EVENT_TYPES } = require('../services/eventService')
 
 const router = express.Router()
 
 router.post('/', authenticateToken, (req, res) => {
+  const validationError = validateEventPayload(req.body, EVENT_TYPES)
+
+  if (validationError) {
+    return res.status(400).json({ message: validationError })
+  }
+
   const {
     eventType,
     action,
@@ -13,16 +20,6 @@ router.post('/', authenticateToken, (req, res) => {
     riskImpact = 0,
     details = {},
   } = req.body
-
-  if (
-    typeof eventType !== 'string' ||
-    typeof action !== 'string' ||
-    !Number.isInteger(riskImpact)
-  ) {
-    return res.status(400).json({
-      message: 'eventType, action and integer riskImpact are required',
-    })
-  }
 
   try {
     const event = recordEvent({

@@ -3,6 +3,7 @@ const authenticateToken = require('../middleware/auth')
 const authorizeRoles = require('../middleware/authorize')
 const db = require('../db/init')
 const { EVENT_TYPES } = require('../services/eventService')
+const { validateDetectionRule } = require('../middleware/validation')
 
 const router = express.Router()
 
@@ -62,20 +63,10 @@ router.post(
       workspaceType = null,
     } = req.body
 
-    if (
-      typeof name !== 'string' ||
-      typeof description !== 'string' ||
-      !EVENT_TYPES.includes(eventType) ||
-      !Number.isInteger(threshold) ||
-      threshold < 1 ||
-      !Number.isInteger(windowSeconds) ||
-      windowSeconds < 1 ||
-      !Number.isInteger(riskImpact) ||
-      riskImpact < 0 ||
-      riskImpact > 100 ||
-      (workspaceType !== null && !['NORMAL', 'DECOY'].includes(workspaceType))
-    ) {
-      return res.status(400).json({ message: 'Invalid detection rule configuration' })
+    const validationError = validateDetectionRule(req.body, EVENT_TYPES)
+
+    if (validationError) {
+      return res.status(400).json({ message: validationError })
     }
 
     try {

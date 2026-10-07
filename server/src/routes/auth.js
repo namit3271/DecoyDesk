@@ -1,5 +1,7 @@
 const express = require('express')
+const rateLimit = require('express-rate-limit')
 const authenticateToken = require('../middleware/auth')
+const { validateCredentials } = require('../middleware/validation')
 const db = require('../db/init')
 const {
   createUser,
@@ -11,17 +13,20 @@ const {
 
 const router = express.Router()
 
-router.post('/register', async (req, res) => {
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 20,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { message: 'Too many authentication attempts. Please try again later.' },
+})
+
+router.post('/register', authLimiter, async (req, res) => {
   const { username, password } = req.body
+  const validationError = validateCredentials(username, password)
 
-  if (typeof username !== 'string' || typeof password !== 'string') {
-    return res.status(400).json({ message: 'Username and password are required' })
-  }
-
-  if (username.trim().length < 3 || password.length < 8) {
-    return res.status(400).json({
-      message: 'Username must be at least 3 characters and password at least 8 characters',
-    })
+  if (validationError) {
+    return res.status(400).json({ message: validationError })
   }
 
   try {
@@ -40,11 +45,12 @@ router.post('/register', async (req, res) => {
   }
 })
 
-router.post('/login', async (req, res) => {
+router.post('/login', authLimiter, async (req, res) => {
   const { username, password } = req.body
+  const validationError = validateCredentials(username, password)
 
-  if (typeof username !== 'string' || typeof password !== 'string') {
-    return res.status(400).json({ message: 'Username and password are required' })
+  if (validationError) {
+    return res.status(400).json({ message: validationError })
   }
 
   try {

@@ -43,7 +43,7 @@ describe('DecoyDesk API', () => {
       .send({ username: 'ab', password: 'short' })
 
     expect(response.status).toBe(400)
-    expect(response.body.message).toMatch(/at least 3 characters/i)
+    expect(response.body.message).toMatch(/between 3 and 50 characters/i)
   })
 
   test('login, session, dashboard and MITRE APIs work together', async () => {

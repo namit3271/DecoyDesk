@@ -16,9 +16,15 @@ router.get('/', authenticateToken, (req, res) => {
 })
 
 router.post('/:alertId/acknowledge', authenticateToken, (req, res) => {
+  const alertId = Number(req.params.alertId)
+
+  if (!Number.isInteger(alertId) || alertId < 1) {
+    return res.status(400).json({ message: 'alertId must be a positive integer' })
+  }
+
   const alert = acknowledgeAlert(
     req.auth.sessionId,
-    Number(req.params.alertId)
+    alertId
   )
 
   if (!alert) {
