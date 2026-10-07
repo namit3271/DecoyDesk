@@ -8,6 +8,7 @@ const workspaceRoutes = require('./routes/workspace')
 const eventRoutes = require('./routes/events')
 const detectionRoutes = require('./routes/detections')
 const riskRoutes = require('./routes/risk')
+const policyRoutes = require('./routes/policy')
 
 const app = express()
 
@@ -21,6 +22,7 @@ app.use('/api/workspace', workspaceRoutes)
 app.use('/api/events', eventRoutes)
 app.use('/api/detections', detectionRoutes)
 app.use('/api/risk', riskRoutes)
+app.use('/api/policy', policyRoutes)
 
 app.get('/api/health', (req, res) => {
   const databaseCheck = db.prepare('SELECT 1 AS ok').get()

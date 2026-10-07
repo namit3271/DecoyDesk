@@ -88,6 +88,19 @@ CREATE TABLE IF NOT EXISTS detections (
   FOREIGN KEY (rule_id) REFERENCES detection_rules(id) ON DELETE RESTRICT
 );
 
+CREATE TABLE IF NOT EXISTS policies (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL UNIQUE,
+  min_risk_level TEXT NOT NULL
+    CHECK (min_risk_level IN ('LOW', 'MEDIUM', 'HIGH', 'CRITICAL')),
+  target_mode TEXT NOT NULL
+    CHECK (target_mode IN ('NORMAL', 'MONITORED', 'DECEPTION')),
+  priority INTEGER NOT NULL DEFAULT 0,
+  is_enabled INTEGER NOT NULL DEFAULT 1 CHECK (is_enabled IN (0, 1)),
+  description TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
 CREATE TABLE IF NOT EXISTS alerts (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   session_id TEXT NOT NULL,
@@ -122,4 +135,5 @@ CREATE INDEX IF NOT EXISTS idx_events_session_created ON events(session_id, crea
 CREATE INDEX IF NOT EXISTS idx_events_asset_id ON events(asset_id);
 CREATE INDEX IF NOT EXISTS idx_detections_session_created ON detections(session_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_alerts_session_status ON alerts(session_id, status);
+CREATE INDEX IF NOT EXISTS idx_policies_priority ON policies(priority);
 CREATE INDEX IF NOT EXISTS idx_audit_logs_session_created ON audit_logs(session_id, created_at);
