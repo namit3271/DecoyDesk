@@ -100,6 +100,72 @@ function evaluateDecoyInteraction(sessionId, rule) {
   ).get(result.lastInsertRowid)
 }
 
+function evaluateCountEvents(sessionId, rule) {
+  const config = parseConfig(rule.config_json)
+  const eventType = config.eventType
+  const threshold = Number(config.threshold) || 1
+  const windowSeconds = Number(config.windowSeconds) || 60
+  const workspaceType = config.workspaceType || null
+
+  if (!eventType) return null
+
+  const rows = db.prepare(
+    "SELECT e.id, e.asset_id, e.created_at, e.action, e.source, a.name, a.sensitivity, a.workspace_type FROM events e LEFT JOIN assets a ON a.id = e.asset_id WHERE e.session_id = ? AND e.event_type = ? AND e.created_at >= datetime('now', ?) ORDER BY e.id DESC"
+  ).all(
+    sessionId,
+    eventType,
+    '-' + windowSeconds + ' seconds'
+  )
+
+  const matching = workspaceType
+    ? rows.filter((row) => row.workspace_type === workspaceType)
+    : rows
+
+  if (matching.length < threshold) return null
+
+  const existing = db.prepare(
+    "SELECT id FROM detections WHERE session_id = ? AND rule_id = ? AND created_at >= datetime('now', ?) LIMIT 1"
+  ).get(
+    sessionId,
+    rule.id,
+    '-' + windowSeconds + ' seconds'
+  )
+
+  if (existing) return null
+
+  const evidence = {
+    threshold,
+    windowSeconds,
+    observedCount: matching.length,
+    eventType,
+    workspaceType,
+    events: matching.slice(0, threshold).map((event) => ({
+      eventId: event.id,
+      assetId: event.asset_id,
+      assetName: event.name,
+      action: event.action,
+      source: event.source,
+      sensitivity: event.sensitivity,
+      workspaceType: event.workspace_type,
+      observedAt: event.created_at,
+    })),
+  }
+
+  const result = db.prepare(
+    'INSERT INTO detections (session_id, rule_id, rule_name, evidence_json, risk_impact) VALUES (?, ?, ?, ?, ?)'
+  ).run(
+    sessionId,
+    rule.id,
+    rule.name,
+    JSON.stringify(evidence),
+    rule.risk_impact
+  )
+
+  return db.prepare(
+    'SELECT id, session_id, rule_id, rule_name, evidence_json, risk_impact, created_at FROM detections WHERE id = ?'
+  ).get(result.lastInsertRowid)
+}
+
 function evaluateSession(sessionId) {
   const rules = db.prepare(
     'SELECT id, name, description, config_json, risk_impact FROM detection_rules WHERE is_enabled = 1 ORDER BY id'
@@ -115,8 +181,8 @@ function evaluateSession(sessionId) {
       detection = evaluateSensitiveBurst(sessionId, rule)
     } else if (rule.name === 'DECOY_ASSET_INTERACTION') {
       detection = evaluateDecoyInteraction(sessionId, rule)
-    } else if (config.eventType) {
-      detection = null
+    } else if (config.mode === 'COUNT_EVENTS') {
+      detection = evaluateCountEvents(sessionId, rule)
     }
 
     if (detection) detections.push(detection)

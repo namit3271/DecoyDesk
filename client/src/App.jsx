@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import Dashboard from './components/Dashboard'
 import ReplayPanel from './components/ReplayPanel'
+import SecurityTools from './components/SecurityTools'
 import api from './services/api'
 
 function App() {
@@ -276,6 +277,11 @@ function App() {
             </section>
 
             <ReplayPanel sessionId={sessionId} />
+
+            <SecurityTools
+              role={currentUser.role}
+              onRefresh={() => loadSessionData(sessionId)}
+            />
 
             {selectedAsset && (
               <section className="rounded-2xl border border-blue-900/50 bg-slate-900 p-6 shadow-xl">
