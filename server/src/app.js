@@ -5,6 +5,7 @@ const authRoutes = require('./routes/auth')
 const adminRoutes = require('./routes/admin')
 const analystRoutes = require('./routes/analyst')
 const workspaceRoutes = require('./routes/workspace')
+const eventRoutes = require('./routes/events')
 
 const app = express()
 
@@ -15,6 +16,7 @@ app.use('/api/auth', authRoutes)
 app.use('/api/admin', adminRoutes)
 app.use('/api/analyst', analystRoutes)
 app.use('/api/workspace', workspaceRoutes)
+app.use('/api/events', eventRoutes)
 
 app.get('/api/health', (req, res) => {
   const databaseCheck = db.prepare('SELECT 1 AS ok').get()
