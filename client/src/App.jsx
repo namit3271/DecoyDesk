@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
+import Dashboard from './components/Dashboard'
 import api from './services/api'
 
 function App() {
@@ -12,9 +13,55 @@ function App() {
   const [currentUser, setCurrentUser] = useState(null)
   const [currentSession, setCurrentSession] = useState(null)
   const [workspace, setWorkspace] = useState(null)
-  const [sessionCount, setSessionCount] = useState(0)
+  const [dashboardData, setDashboardData] = useState(null)
   const [selectedAsset, setSelectedAsset] = useState(null)
-  const [workspaceLoading, setWorkspaceLoading] = useState(false)
+  const [dataLoading, setDataLoading] = useState(false)
+
+  const sessionId = currentSession?.id
+
+  const clearSession = () => {
+    sessionStorage.removeItem('decoydesk_token')
+    setCurrentUser(null)
+    setCurrentSession(null)
+    setWorkspace(null)
+    setDashboardData(null)
+    setSelectedAsset(null)
+  }
+
+  const loadSessionData = useCallback(async (activeSessionId) => {
+    if (!activeSessionId) return
+
+    setDataLoading(true)
+
+    try {
+      const [workspaceResponse, dashboardResponse] = await Promise.all([
+        api.get('/api/workspace'),
+        api.get('/api/dashboard'),
+      ])
+
+      setWorkspace(workspaceResponse.data)
+      setDashboardData(dashboardResponse.data)
+      setCurrentSession((previous) => ({
+        ...previous,
+        ...dashboardResponse.data.session,
+        riskScore: dashboardResponse.data.session.risk_score,
+        riskLevel: dashboardResponse.data.session.risk_level,
+      }))
+    } catch (error) {
+      if (error.response?.status === 401) {
+        clearSession()
+        setLoginMessageType('error')
+        setLoginMessage('Session expired or is no longer active')
+      } else {
+        setLoginMessageType('error')
+        setLoginMessage(
+          error.response?.data?.message || 'Unable to load session data'
+        )
+      }
+    } finally {
+      setDataLoading(false)
+    }
+  }, [])
 
   useEffect(() => {
     const initializeApp = async () => {
@@ -32,49 +79,19 @@ function App() {
         setCurrentSession(sessionResponse.data.session)
       } catch {
         setBackendStatus('offline')
-        sessionStorage.removeItem('decoydesk_token')
-        setCurrentUser(null)
-        setCurrentSession(null)
+        clearSession()
       }
     }
 
     initializeApp()
   }, [])
 
-  const sessionId = currentSession?.id
-
   useEffect(() => {
-    if (!currentUser || !sessionId) return
+    if (!sessionId) return
 
-    const loadCurrentWorkspace = async () => {
-      setWorkspaceLoading(true)
-
-      try {
-        const [workspaceResponse, sessionsResponse] = await Promise.all([
-          api.get('/api/workspace'),
-          api.get('/api/auth/sessions'),
-        ])
-
-        setWorkspace(workspaceResponse.data)
-        setSessionCount(sessionsResponse.data.sessions.length)
-      } catch (error) {
-        if (error.response?.status === 401) {
-          sessionStorage.removeItem('decoydesk_token')
-          setCurrentUser(null)
-          setCurrentSession(null)
-          setWorkspace(null)
-        }
-
-        setLoginMessageType('error')
-        setLoginMessage(
-          error.response?.data?.message || 'Unable to load the workspace'
-        )
-      } finally {
-        setWorkspaceLoading(false)
-      }
-    }
-
-    loadCurrentWorkspace()
+    const initialLoadTimer = window.setTimeout(() => {
+      loadSessionData(sessionId)
+    }, 0)
 
     const heartbeatTimer = window.setInterval(async () => {
       try {
@@ -89,15 +106,17 @@ function App() {
           lastActivityAt: response.data.session.last_activity_at,
         }))
       } catch {
-        sessionStorage.removeItem('decoydesk_token')
-        setCurrentUser(null)
-        setCurrentSession(null)
-        setWorkspace(null)
+        clearSession()
+        setLoginMessageType('error')
+        setLoginMessage('Session expired or the backend is unavailable')
       }
     }, 30000)
 
-    return () => window.clearInterval(heartbeatTimer)
-  }, [currentUser, sessionId])
+    return () => {
+      window.clearTimeout(initialLoadTimer)
+      window.clearInterval(heartbeatTimer)
+    }
+  }, [sessionId, loadSessionData])
 
   const handleLogin = async (event) => {
     event.preventDefault()
@@ -123,7 +142,7 @@ function App() {
       setCurrentSession(response.data.session)
       setLoginMessageType('success')
       setLoginMessage(
-        'Authenticated successfully. Initial risk assessment completed.'
+        `Authenticated. Initial risk: ${response.data.session.riskLevel} (${response.data.session.riskScore}).`
       )
       setPassword('')
     } catch (error) {
@@ -140,14 +159,9 @@ function App() {
     try {
       await api.post('/api/auth/logout')
     } catch {
-      // Clear the local session even if the backend is unavailable.
+      // The local session is cleared even when the backend is unavailable.
     } finally {
-      sessionStorage.removeItem('decoydesk_token')
-      setCurrentUser(null)
-      setCurrentSession(null)
-      setWorkspace(null)
-      setSelectedAsset(null)
-      setSessionCount(0)
+      clearSession()
       setLoginMessageType('success')
       setLoginMessage('Session ended')
     }
@@ -155,8 +169,21 @@ function App() {
 
   const handleAssetOpen = async (assetId) => {
     try {
-      const response = await api.get('/api/workspace/assets/' + assetId)
-      setSelectedAsset(response.data.asset)
+      const response = await api.post('/api/workspace/assets/' + assetId + '/open')
+
+      const detectionCount = response.data.event?.detections?.length || 0
+      const policyCount = response.data.event?.policyChanges?.length || 0
+
+      if (detectionCount > 0 || policyCount > 0) {
+        setLoginMessageType('success')
+        setLoginMessage(
+          'Security pipeline updated. Detection, risk and policy evaluation completed.'
+        )
+      }
+
+      await loadSessionData(sessionId)
+      const asset = response.data.asset
+      setSelectedAsset(asset)
     } catch (error) {
       setLoginMessageType('error')
       setLoginMessage(
@@ -166,8 +193,8 @@ function App() {
   }
 
   return (
-    <section className="min-h-screen bg-slate-950 px-4 py-10 text-white">
-      <div className="mx-auto max-w-6xl">
+    <section className="min-h-screen bg-slate-950 px-4 py-8 text-white">
+      <div className="mx-auto max-w-7xl">
         <header className="mb-8 text-center">
           <h1 className="text-4xl font-bold tracking-wide">DECOYDESK</h1>
           <p className="mt-2 text-slate-400">
@@ -186,86 +213,13 @@ function App() {
           </p>
         </header>
 
-        {currentUser && currentSession ? (
+        {currentUser && currentSession && dashboardData ? (
           <div className="space-y-6">
-            <section className="rounded-2xl border border-slate-800 bg-slate-900 p-6 shadow-xl">
-              <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
-                <div>
-                  <p className="text-sm text-slate-400">Authenticated user</p>
-                  <h2 className="mt-1 text-2xl font-semibold">
-                    {currentUser.username}
-                  </h2>
-                  <p className="mt-1 text-xs text-slate-500">
-                    Session: {currentSession.id}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={handleLogout}
-                  className="rounded-lg border border-slate-700 px-4 py-2 font-semibold text-slate-200 transition hover:bg-slate-800"
-                >
-                  Logout
-                </button>
-              </div>
-
-              <div className="mt-6 grid gap-4 sm:grid-cols-4">
-                <div className="rounded-xl border border-slate-800 bg-slate-950 p-4">
-                  <p className="text-xs uppercase tracking-wide text-slate-500">
-                    Role
-                  </p>
-                  <p className="mt-1 font-semibold text-blue-300">
-                    {currentUser.role}
-                  </p>
-                </div>
-                <div className="rounded-xl border border-slate-800 bg-slate-950 p-4">
-                  <p className="text-xs uppercase tracking-wide text-slate-500">
-                    Risk
-                  </p>
-                  <p className="mt-1 font-semibold text-green-300">
-                    {currentSession.riskLevel} ({currentSession.riskScore})
-                  </p>
-                </div>
-                <div className="rounded-xl border border-slate-800 bg-slate-950 p-4">
-                  <p className="text-xs uppercase tracking-wide text-slate-500">
-                    Mode
-                  </p>
-                  <p className="mt-1 font-semibold text-purple-300">
-                    {currentSession.mode}
-                  </p>
-                </div>
-                <div className="rounded-xl border border-slate-800 bg-slate-950 p-4">
-                  <p className="text-xs uppercase tracking-wide text-slate-500">
-                    Sessions
-                  </p>
-                  <p className="mt-1 font-semibold text-cyan-300">
-                    {sessionCount}
-                  </p>
-                </div>
-              </div>
-
-              {currentSession.reasons?.length > 0 && (
-                <div className="mt-6 rounded-xl border border-slate-800 bg-slate-950 p-4">
-                  <p className="text-sm font-semibold text-slate-200">
-                    Initial Risk Evidence
-                  </p>
-                  <div className="mt-3 space-y-2">
-                    {currentSession.reasons.map((reason) => (
-                      <div
-                        key={reason.signal}
-                        className="flex flex-col gap-1 rounded-lg border border-slate-800 px-3 py-2 sm:flex-row sm:items-center sm:justify-between"
-                      >
-                        <span className="text-sm text-slate-300">
-                          {reason.signal}
-                        </span>
-                        <span className="text-xs text-slate-500">
-                          +{reason.impact} risk
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </section>
+            <Dashboard
+              data={dashboardData}
+              onRefresh={loadSessionData}
+              onLogout={handleLogout}
+            />
 
             <section className="rounded-2xl border border-slate-800 bg-slate-900 p-6 shadow-xl">
               <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
@@ -277,14 +231,14 @@ function App() {
                     {workspace?.workspaceType || 'Loading workspace...'}
                   </h2>
                 </div>
-                <div className="rounded-full border border-slate-700 px-3 py-1 text-xs text-slate-400">
-                  Synthetic data only
-                </div>
+                <span className="rounded-full border border-slate-700 px-3 py-1 text-xs text-slate-400">
+                  Session {currentSession.id.slice(0, 8)}...
+                </span>
               </div>
 
-              {workspaceLoading ? (
+              {dataLoading ? (
                 <p className="mt-8 text-sm text-slate-400">
-                  Provisioning workspace...
+                  Refreshing security state...
                 </p>
               ) : (
                 <div className="mt-6 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
@@ -340,7 +294,7 @@ function App() {
                   </button>
                 </div>
 
-                <div className="mt-5 grid gap-3 sm:grid-cols-3">
+                <div className="mt-5 grid gap-3 sm:grid-cols-4">
                   <div>
                     <p className="text-xs text-slate-500">Type</p>
                     <p className="mt-1 text-sm text-slate-200">
@@ -359,11 +313,17 @@ function App() {
                       {selectedAsset.workspace_type}
                     </p>
                   </div>
+                  <div>
+                    <p className="text-xs text-slate-500">Data reference</p>
+                    <p className="mt-1 truncate text-sm text-slate-200">
+                      {selectedAsset.data_reference}
+                    </p>
+                  </div>
                 </div>
 
                 <p className="mt-5 rounded-lg border border-slate-800 bg-slate-950 p-4 text-sm text-slate-400">
-                  This is a controlled synthetic resource. Real operating-system
-                  files are not modified by DecoyDesk.
+                  This is a controlled synthetic resource. DecoyDesk does not
+                  modify real operating-system files.
                 </p>
               </section>
             )}
@@ -379,6 +339,10 @@ function App() {
                 {loginMessage}
               </p>
             )}
+          </div>
+        ) : currentUser && currentSession ? (
+          <div className="mx-auto max-w-2xl rounded-2xl border border-slate-800 bg-slate-900 p-6 shadow-xl">
+            <p className="text-sm text-slate-400">Loading dashboard...</p>
           </div>
         ) : (
           <div className="mx-auto w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900 p-6 shadow-xl">

@@ -10,6 +10,7 @@ const detectionRoutes = require('./routes/detections')
 const riskRoutes = require('./routes/risk')
 const policyRoutes = require('./routes/policy')
 const alertRoutes = require('./routes/alerts')
+const dashboardRoutes = require('./routes/dashboard')
 
 const app = express()
 
@@ -25,6 +26,7 @@ app.use('/api/detections', detectionRoutes)
 app.use('/api/risk', riskRoutes)
 app.use('/api/policy', policyRoutes)
 app.use('/api/alerts', alertRoutes)
+app.use('/api/dashboard', dashboardRoutes)
 
 app.get('/api/health', (req, res) => {
   const databaseCheck = db.prepare('SELECT 1 AS ok').get()
