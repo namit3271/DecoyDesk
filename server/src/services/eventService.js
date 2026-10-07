@@ -35,13 +35,21 @@ function recordEvent({
     JSON.stringify(details)
   )
 
+  const { evaluateSession } = require('./detectionService')
+  const detections = evaluateSession(sessionId)
+
   db.prepare(
     "UPDATE sessions SET last_activity_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'ACTIVE'"
   ).run(sessionId)
 
-  return db.prepare(
+  const event = db.prepare(
     'SELECT id, session_id, event_type, action, asset_id, source, risk_impact, details_json, created_at FROM events WHERE id = ?'
   ).get(result.lastInsertRowid)
+
+  return {
+    event,
+    detections,
+  }
 }
 
 function getSessionEvents(sessionId, limit = 100) {
