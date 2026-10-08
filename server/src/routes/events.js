@@ -1,7 +1,11 @@
 const express = require('express')
 const authenticateToken = require('../middleware/auth')
 const { validateEventPayload } = require('../middleware/validation')
-const { recordEvent, getSessionEvents, EVENT_TYPES } = require('../services/eventService')
+const {
+  recordEvent,
+  getSessionEvents,
+  EVENT_TYPES,
+} = require('../services/eventService')
 
 const router = express.Router()
 
@@ -17,7 +21,6 @@ router.post('/', authenticateToken, (req, res) => {
     action,
     assetId = null,
     source = 'client',
-    riskImpact = 0,
     details = {},
   } = req.body
 

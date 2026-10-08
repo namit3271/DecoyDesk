@@ -21,14 +21,16 @@ function seedPolicies() {
       minRiskLevel: 'HIGH',
       targetMode: 'DECEPTION',
       priority: 30,
-      description: 'Move high-risk sessions into the controlled deception workspace.',
+      description:
+        'Move high-risk sessions into the controlled deception workspace.',
     },
     {
       name: 'DECEPTION_CRITICAL_RISK',
       minRiskLevel: 'CRITICAL',
       targetMode: 'DECEPTION',
       priority: 40,
-      description: 'Keep critical-risk sessions inside the controlled deception workspace.',
+      description:
+        'Keep critical-risk sessions inside the controlled deception workspace.',
     },
   ]
 

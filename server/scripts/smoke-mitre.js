@@ -11,7 +11,7 @@ async function main() {
     user = await createUser({
       username: 'mitre_' + crypto.randomBytes(6).toString('hex'),
       password,
-      role: 'USER',
+      role: 'ANALYST',
     })
 
     const login = await fetch(baseUrl + '/api/auth/login', {

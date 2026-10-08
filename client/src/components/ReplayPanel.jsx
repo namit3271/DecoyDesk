@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import api from '../services/api'
 
-function ReplayPanel({ sessionId }) {
+function ReplayPanel({ sessionId, ownSessionId }) {
   const [timeline, setTimeline] = useState([])
   const [currentIndex, setCurrentIndex] = useState(-1)
   const [isPlaying, setIsPlaying] = useState(false)
@@ -11,13 +11,17 @@ function ReplayPanel({ sessionId }) {
     setLoading(true)
 
     try {
-      const response = await api.get('/api/replay')
+      const query =
+        sessionId && sessionId !== ownSessionId
+          ? '?sessionId=' + encodeURIComponent(sessionId)
+          : ''
+      const response = await api.get('/api/replay' + query)
       setTimeline(response.data.timeline)
       setCurrentIndex(-1)
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [ownSessionId, sessionId])
 
   useEffect(() => {
     if (!sessionId) return
@@ -55,11 +59,11 @@ function ReplayPanel({ sessionId }) {
           <p className="text-xs uppercase tracking-[0.2em] text-purple-400">
             Attack replay
           </p>
-          <h2 className="mt-1 text-2xl font-semibold">
-            Session timeline
-          </h2>
+          <h2 className="mt-1 text-2xl font-semibold">Session timeline</h2>
           <p className="mt-1 text-sm text-slate-500">
-            Step through captured activity, detections, risk and policy changes.
+            Step through captured activity, detections, risk and policy changes
+            for session{' '}
+            <span className="text-slate-300">{sessionId?.slice(0, 8)}…</span>.
           </p>
         </div>
 
@@ -128,7 +132,10 @@ function ReplayPanel({ sessionId }) {
                   <Info label="Source" value={visibleItem.source} />
                 )}
                 {visibleItem.riskImpact !== undefined && (
-                  <Info label="Risk impact" value={`+${visibleItem.riskImpact}`} />
+                  <Info
+                    label="Risk impact"
+                    value={`+${visibleItem.riskImpact}`}
+                  />
                 )}
               </div>
 
@@ -157,12 +164,8 @@ function ReplayPanel({ sessionId }) {
                     : 'border-slate-800 bg-slate-950 hover:border-slate-700'
                 }`}
               >
-                <span className="truncate text-slate-300">
-                  {item.title}
-                </span>
-                <span className="ml-3 text-xs text-slate-500">
-                  {item.kind}
-                </span>
+                <span className="truncate text-slate-300">{item.title}</span>
+                <span className="ml-3 text-xs text-slate-500">{item.kind}</span>
               </button>
             ))}
           </div>

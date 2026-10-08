@@ -5,9 +5,17 @@ function getInvestigation(sessionId, filters = {}) {
   const eventType = filters.eventType || ''
   const severity = filters.severity || ''
 
-  let events = db.prepare(
-    'SELECT id, event_type, action, asset_id, source, risk_impact, details_json, created_at FROM events WHERE session_id = ? ORDER BY id DESC LIMIT 500'
-  ).all(sessionId)
+  const session = db
+    .prepare(
+      'SELECT s.id, s.user_id, u.username, s.role, s.risk_score, s.risk_level, s.mode, s.status, s.started_at, s.ended_at, s.last_activity_at FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id = ?'
+    )
+    .get(sessionId)
+
+  let events = db
+    .prepare(
+      'SELECT id, session_id, event_type, action, asset_id, source, risk_impact, details_json, created_at FROM events WHERE session_id = ? ORDER BY id DESC LIMIT 500'
+    )
+    .all(sessionId)
 
   if (eventType) {
     events = events.filter((event) => event.event_type === eventType)
@@ -20,9 +28,11 @@ function getInvestigation(sessionId, filters = {}) {
     })
   }
 
-  let detections = db.prepare(
-    'SELECT id, rule_name, evidence_json, risk_impact, created_at FROM detections WHERE session_id = ? ORDER BY id DESC LIMIT 500'
-  ).all(sessionId)
+  let detections = db
+    .prepare(
+      'SELECT id, session_id, rule_name, evidence_json, risk_impact, created_at FROM detections WHERE session_id = ? ORDER BY id DESC LIMIT 500'
+    )
+    .all(sessionId)
 
   if (search) {
     detections = detections.filter((detection) =>
@@ -30,9 +40,11 @@ function getInvestigation(sessionId, filters = {}) {
     )
   }
 
-  let alerts = db.prepare(
-    'SELECT id, severity, title, message, status, created_at, acknowledged_at FROM alerts WHERE session_id = ? ORDER BY id DESC LIMIT 500'
-  ).all(sessionId)
+  let alerts = db
+    .prepare(
+      'SELECT id, session_id, severity, title, message, status, created_at, acknowledged_at FROM alerts WHERE session_id = ? ORDER BY id DESC LIMIT 500'
+    )
+    .all(sessionId)
 
   if (severity) {
     alerts = alerts.filter((alert) => alert.severity === severity)
@@ -44,15 +56,20 @@ function getInvestigation(sessionId, filters = {}) {
     )
   }
 
-  const riskTimeline = db.prepare(
-    'SELECT id, stage, risk_score, risk_level, reasons_json, created_at FROM risk_assessments WHERE session_id = ? ORDER BY id DESC LIMIT 100'
-  ).all(sessionId)
+  const riskTimeline = db
+    .prepare(
+      'SELECT id, stage, risk_score, risk_level, reasons_json, created_at FROM risk_assessments WHERE session_id = ? ORDER BY id DESC LIMIT 100'
+    )
+    .all(sessionId)
 
-  const auditLogs = db.prepare(
-    'SELECT id, action, target_type, target_id, details_json, created_at FROM audit_logs WHERE session_id = ? ORDER BY id DESC LIMIT 100'
-  ).all(sessionId)
+  const auditLogs = db
+    .prepare(
+      'SELECT id, action, target_type, target_id, details_json, created_at FROM audit_logs WHERE session_id = ? ORDER BY id DESC LIMIT 100'
+    )
+    .all(sessionId)
 
   return {
+    session,
     filters: {
       search,
       eventType,

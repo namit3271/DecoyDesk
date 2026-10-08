@@ -34,15 +34,26 @@ function validateEventPayload(body, eventTypes) {
     return 'Unsupported event type'
   }
 
-  if (typeof action !== 'string' || action.trim().length === 0 || action.length > 100) {
+  if (
+    typeof action !== 'string' ||
+    action.trim().length === 0 ||
+    action.length > 100
+  ) {
     return 'action must be a non-empty string up to 100 characters'
   }
 
-  if (assetId !== null && (typeof assetId !== 'string' || assetId.length > 100)) {
+  if (
+    assetId !== null &&
+    (typeof assetId !== 'string' || assetId.length > 100)
+  ) {
     return 'assetId must be a string up to 100 characters or null'
   }
 
-  if (typeof source !== 'string' || source.trim().length === 0 || source.length > 100) {
+  if (
+    typeof source !== 'string' ||
+    source.trim().length === 0 ||
+    source.length > 100
+  ) {
     return 'source must be a non-empty string up to 100 characters'
   }
 
@@ -52,6 +63,29 @@ function validateEventPayload(body, eventTypes) {
 
   if (!isPlainObject(details)) {
     return 'details must be a JSON object'
+  }
+
+  return null
+}
+
+function validateRole(role) {
+  return ['ADMIN', 'ANALYST', 'USER'].includes(role)
+    ? null
+    : 'Role must be ADMIN, ANALYST, or USER'
+}
+
+function validateAsset(payload) {
+  const { name, type, sensitivity, workspaceType } = payload
+
+  if (
+    typeof name !== 'string' ||
+    name.trim().length < 1 ||
+    name.trim().length > 120 ||
+    !['SPREADSHEET', 'PDF', 'TEXT', 'ARCHIVE'].includes(type) ||
+    !['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'].includes(sensitivity) ||
+    !['NORMAL', 'DECOY'].includes(workspaceType)
+  ) {
+    return 'Invalid synthetic asset configuration'
   }
 
   return null
@@ -97,5 +131,7 @@ module.exports = {
   isPlainObject,
   validateCredentials,
   validateEventPayload,
+  validateAsset,
   validateDetectionRule,
+  validateRole,
 }

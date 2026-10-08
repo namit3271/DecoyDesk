@@ -1,7 +1,6 @@
 const { spawn, spawnSync } = require('child_process')
 const path = require('path')
 const db = require('../server/src/db/init')
-
 const ROOT = path.resolve(__dirname, '..')
 const SERVER_DIR = path.join(ROOT, 'server')
 const CLIENT_DIR = path.join(ROOT, 'client')
@@ -85,6 +84,10 @@ async function main() {
     await waitForHealth()
     console.log('ACCEPTANCE_BACKEND=READY')
 
+    db.prepare(
+      "DELETE FROM detection_rules WHERE name LIKE 'WOW_TEST_%'"
+    ).run()
+
     run(
       process.execPath,
       [path.join(SERVER_DIR, 'node_modules', 'jest', 'bin', 'jest.js'), '--runInBand'],
@@ -102,6 +105,10 @@ async function main() {
       )
     }
     console.log('ACCEPTANCE_SMOKES=PASS')
+
+    db.prepare(
+      "DELETE FROM detection_rules WHERE name LIKE 'WOW_TEST_%'"
+    ).run()
 
     const frontendEnv = {
       ...env,
@@ -126,11 +133,25 @@ async function main() {
 
     run(process.execPath, ['--check', path.join(ROOT, 'electron', 'main.cjs')], ROOT, env)
     run(process.execPath, ['--check', path.join(ROOT, 'electron', 'preload.cjs')], ROOT, env)
+    run(process.execPath, ['--check', path.join(ROOT, 'tools', 'deep-audit.cjs')], ROOT, env)
+    run(process.execPath, ['--check', path.join(ROOT, 'tools', 'electron-e2e.cjs')], ROOT, env)
     console.log('ACCEPTANCE_ELECTRON_SYNTAX=PASS')
 
-    db.prepare(
-      "DELETE FROM detection_rules WHERE name LIKE 'WOW_TEST_%'"
-    ).run()
+    if (serverProcess && !serverProcess.killed) {
+      serverProcess.kill('SIGTERM')
+      await new Promise((resolve) => setTimeout(resolve, 500))
+    }
+
+    run(process.execPath, [path.join(ROOT, 'tools', 'deep-audit.cjs')], ROOT, env)
+    console.log('ACCEPTANCE_DEEP_AUDIT=PASS')
+
+    run(
+      process.execPath,
+      [path.join(CLIENT_DIR, 'node_modules', 'electron', 'cli.js'), path.join(ROOT, 'tools', 'electron-e2e.cjs')],
+      CLIENT_DIR,
+      env
+    )
+    console.log('ACCEPTANCE_ELECTRON_E2E=PASS')
 
     console.log('\nACCEPTANCE_GATE=PASS')
   } finally {

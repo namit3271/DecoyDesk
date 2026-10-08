@@ -9,7 +9,9 @@ function StatusPill({ label, value, tone = 'slate' }) {
   }
 
   return (
-    <span className={`rounded-full border px-3 py-1.5 ${tones[tone] || tones.slate}`}>
+    <span
+      className={`rounded-full border px-3 py-1.5 ${tones[tone] || tones.slate}`}
+    >
       <span className="text-slate-500">{label}: </span>
       <span className="font-semibold">{value}</span>
     </span>

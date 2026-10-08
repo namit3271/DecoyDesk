@@ -3,6 +3,14 @@ const path = require('path')
 
 const DEV_URL = process.env.DECOYDESK_CLIENT_URL || 'http://localhost:5173'
 const USE_DIST_BUILD = process.env.DECOYDESK_USE_DIST === 'true'
+const DEBUG_MODE = process.env.DECOYDESK_DEBUG === 'true'
+
+if (DEBUG_MODE) {
+  app.commandLine.appendSwitch(
+    'remote-debugging-port',
+    process.env.DECOYDESK_REMOTE_DEBUG_PORT || '9222'
+  )
+}
 
 function isAllowedNavigation(url) {
   if (app.isPackaged || USE_DIST_BUILD) return url.startsWith('file://')

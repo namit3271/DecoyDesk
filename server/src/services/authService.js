@@ -4,23 +4,30 @@ const jwt = require('jsonwebtoken')
 const db = require('../db/init')
 const { jwtSecret, jwtExpiresIn } = require('../config')
 const { assessInitialRisk } = require('./riskService')
+const { applyPolicy } = require('./policyService')
 
 async function createUser({ username, password, role = 'USER' }) {
   const passwordHash = await bcrypt.hash(password, 12)
 
-  const result = db.prepare(
-    'INSERT INTO users (username, password_hash, role) VALUES (?, ?, ?)'
-  ).run(username.trim(), passwordHash, role)
+  const result = db
+    .prepare(
+      'INSERT INTO users (username, password_hash, role) VALUES (?, ?, ?)'
+    )
+    .run(username.trim(), passwordHash, role)
 
-  return db.prepare(
-    'SELECT id, username, role, is_active, created_at FROM users WHERE id = ?'
-  ).get(result.lastInsertRowid)
+  return db
+    .prepare(
+      'SELECT id, username, role, is_active, created_at FROM users WHERE id = ?'
+    )
+    .get(result.lastInsertRowid)
 }
 
 async function authenticateUser(username, password) {
-  const user = db.prepare(
-    'SELECT id, username, password_hash, role, is_active FROM users WHERE username = ?'
-  ).get(username.trim())
+  const user = db
+    .prepare(
+      'SELECT id, username, password_hash, role, is_active FROM users WHERE username = ?'
+    )
+    .get(username.trim())
 
   if (!user || user.is_active !== 1) return null
 
@@ -34,7 +41,7 @@ function createSession(user, request) {
 
   const createSessionTransaction = db.transaction(() => {
     db.prepare(
-      'INSERT INTO sessions (id, user_id, role, risk_score, risk_level, mode, status, ip_address, user_agent, last_activity_at) VALUES (?, ?, ?, ?, ?, ?, \'ACTIVE\', ?, ?, CURRENT_TIMESTAMP)'
+      "INSERT INTO sessions (id, user_id, role, risk_score, risk_level, mode, status, ip_address, user_agent, last_activity_at) VALUES (?, ?, ?, ?, ?, ?, 'ACTIVE', ?, ?, CURRENT_TIMESTAMP)"
     ).run(
       sessionId,
       user.id,
@@ -47,7 +54,7 @@ function createSession(user, request) {
     )
 
     db.prepare(
-      'INSERT INTO risk_assessments (session_id, stage, risk_score, risk_level, reasons_json) VALUES (?, \'INITIAL\', ?, ?, ?)'
+      "INSERT INTO risk_assessments (session_id, stage, risk_score, risk_level, reasons_json) VALUES (?, 'INITIAL', ?, ?, ?)"
     ).run(
       sessionId,
       riskAssessment.score,
@@ -69,9 +76,13 @@ function createSession(user, request) {
 
   createSessionTransaction()
 
-  return db.prepare(
-    'SELECT id, role, risk_score, risk_level, mode, status, started_at FROM sessions WHERE id = ?'
-  ).get(sessionId)
+  applyPolicy(sessionId)
+
+  return db
+    .prepare(
+      'SELECT id, role, risk_score, risk_level, mode, status, started_at FROM sessions WHERE id = ?'
+    )
+    .get(sessionId)
 }
 
 function createToken(user, session) {
@@ -89,7 +100,7 @@ function createToken(user, session) {
 
 function endSession(sessionId) {
   db.prepare(
-    'UPDATE sessions SET status = \'ENDED\', ended_at = CURRENT_TIMESTAMP WHERE id = ? AND status = \'ACTIVE\''
+    "UPDATE sessions SET status = 'ENDED', ended_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'ACTIVE'"
   ).run(sessionId)
 }
 

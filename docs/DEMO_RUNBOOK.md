@@ -1,77 +1,90 @@
 # DecoyDesk Judge Demo Runbook
 
-## Before the demo
+## Recommended 4–5 minute story
 
-1. Start the backend on port 5000.
-2. Start the React client or Electron shell.
-3. Create or use an ADMIN demo account.
-4. Confirm the dashboard shows the backend as online.
+### 1. Login
 
-## Recommended 4-minute story
+Log in as an ADMIN demo account and point out:
 
-### Step 1 — Authenticate
-
-Log in and point out:
-
-- authenticated user and role
+- authenticated user
+- role
 - unique session ID
-- initial risk score and level
-- normal workspace mode
+- initial risk score
+- initial response mode
 
-Explain that a valid password alone does not prove the session is legitimate.
+Explain:
 
-### Step 2 — Start the full attack chain
+A valid password proves that the supplied credentials are valid. It does not by itself prove that the current session is legitimate.
 
-Open **Security Tools** and choose **Run full attack chain**.
+### 2. Show role separation
 
-The guided sequence performs:
+Open Command Center and explain that the ADMIN view contains system-wide posture and governance.
 
-1. Suspicious burst of synthetic sensitive-asset views.
-2. Detection and risk update.
-3. Automatic policy transition to DECEPTION.
-4. Synthetic decoy interaction.
+For the strongest comparison, also show a USER session and an ANALYST session. Each role has a different dashboard and navigation scope.
 
-### Step 3 — Show evidence
+### 3. Run the controlled attack story
 
-Move through:
+Open Security Center and run Run full attack chain.
 
-- Dashboard: risk timeline and alert
-- Replay: chronological event story
-- Investigation: correlated events and detections
-- MITRE panel: educational technique mapping
+The sequence is:
 
-### Step 4 — Explain the decision loop
+1. Synthetic sensitive asset burst.
+2. Detection finding.
+3. Session risk increases.
+4. Policy evaluates the new risk.
+5. Session enters DECEPTION mode.
+6. Synthetic decoy interaction is recorded.
 
-Say:
+### 4. Show evidence
 
-> User activity creates evidence. Evidence is evaluated by detection rules. Detections change session risk. The policy engine chooses the response mode.
+Open:
 
-### Step 5 — Prove safety
+- Dashboard — risk timeline and security posture
+- Security Center — detections, evidence and alerts
+- Attack Replay — chronological event story
+- MITRE Mapping — educational technique mapping
+- Incident export — JSON/CSV evidence
 
-Open a synthetic asset and show the safety note. Explain that DecoyDesk does not modify real operating-system files.
+### 5. Explain the architecture
 
-## Strong viva questions
+Use this sentence:
 
-**Why separate detection and risk?**
+User activity creates evidence. The Event Collector records it. The Detection Engine identifies suspicious patterns. The Risk Engine updates session risk. The Policy Engine decides the response mode. The workspace changes without changing the user's role.
 
-A detection is one suspicious finding. Risk is the accumulated session-level assessment used for policy decisions.
+### 6. Show administration
 
-**Why separate role and risk?**
+Use the Administration Console to demonstrate:
 
-RBAC answers what a user is allowed to do. Risk answers how suspicious the current session looks.
+- user creation
+- role management
+- account activation/deactivation
+- detection-rule management
+- policy control
+- synthetic decoy-asset management
+- audit trail
 
-**Why a session ID?**
+### Strong viva questions
 
-One account can create multiple sessions; session-level evidence must not be mixed together.
+Why separate role, risk and mode?
 
-**Why correlation?**
+Role controls permissions. Risk represents the current session assessment. Mode is the response selected by policy.
 
-A single unusual event can be legitimate. A pattern over time provides stronger evidence.
+Why use synthetic files?
 
-**Is the MITRE attack real?**
+They provide realistic interaction and explainability without exposing real credentials or modifying the operating system.
 
-No. The mapping is an educational analogue driven by synthetic session events.
+Why is detection separate from risk?
 
-## Safety boundary
+A detection is evidence of suspicious behaviour. Risk is the accumulated session-level assessment used by policy.
 
-No real credential harvesting, exploitation, OS-level deception or malicious execution is performed by the project.
+Why use replay?
+
+It reconstructs the sequence of evidence so an analyst can understand how the security decision developed.
+
+Is MITRE ATT&CK actually executed?
+
+No. The mapping is an educational simulation driven by synthetic session behaviour.
+
+## Safety statement
+
+DecoyDesk is an educational/demonstration platform. It does not claim to be a real-time IDS/IPS or malware detector and does not execute real attacker techniques.

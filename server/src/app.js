@@ -83,7 +83,9 @@ app.use((error, req, res, next) => {
   }
 
   if (error instanceof SyntaxError && 'body' in error) {
-    return res.status(400).json({ message: 'Request body contains invalid JSON' })
+    return res
+      .status(400)
+      .json({ message: 'Request body contains invalid JSON' })
   }
 
   console.error(error)

@@ -3,4 +3,5 @@ module.exports = {
   testMatch: ['**/tests/**/*.test.js'],
   clearMocks: true,
   verbose: true,
+  setupFilesAfterEnv: ['<rootDir>/tests/setup.js'],
 }

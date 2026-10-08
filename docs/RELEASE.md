@@ -1,53 +1,44 @@
 # DecoyDesk Release Notes
 
-## v1.0.0
+## v1.1.0 — Post-Feedback Competition Release
 
-This release represents the competition-ready DecoyDesk milestone after Macros 21-30.
+This release supersedes the v1.0.0 milestone with role-aware UX, deeper workspace interaction and stronger validation.
 
-### Included
+### Product improvements
+- Dedicated USER, ANALYST and ADMIN dashboards.
+- Role-specific navigation and backend data scope.
+- Analyst cross-session investigation, replay, MITRE mapping and reporting.
+- Administrative role management, account status control, detection-rule control and policy control.
+- Real synthetic file previews for spreadsheets, documents, text and archives.
+- Workspace search, folder filtering and file-type filtering.
+- Synthetic download flow with ASSET_DOWNLOAD telemetry.
+- Interactive controlled deception gateway.
+- Dedicated decoy-portal detection evidence.
+- Initial-risk-to-initial-policy mode assignment.
+- Idempotent workspace-open telemetry.
+- Safer active-session handling for deactivated accounts.
+- Secure Electron shell and relative production asset loading.
+- Competition-focused UI polish.
 
-- Jest + Supertest regression suite
-- API security hardening with Helmet and rate limiting
-- Request validation and safe production secret configuration
-- Secure Electron desktop shell
-- Competition dashboard polish
-- Guided full attack-chain simulator
-- JSON incident report and CSV evidence export
-- SQLite runtime reliability improvements
-- Architecture and judge demo documentation
-- Full-stack acceptance gate
-- One-command demo launcher
+### Quality
+- Jest + Supertest regression suite.
+- 24 backend integration tests passing across four Jest suites.
+- Three-role Electron E2E passing with USER, ANALYST and ADMIN flows.
+- Renderer errors: 0.
+- Frontend ESLint: clean.
+- Frontend production build: clean.
+- Existing smoke suite retained.
+- Full acceptance runner available from the repository root.
+- Deterministic demo-state reset utility for clean competition runs.
 
-## Verification
+### Run
 
-The final acceptance gate validates:
-
-- 2 Jest suites
-- 10 Jest tests
-- 15 scenario smoke scripts
-- frontend lint
-- production frontend build
-- Electron syntax
-- backend health and SQLite readiness
-
-Run:
-
-```powershell
-Set-Location D:\DecoyDesk
 node tools\decoydesk-acceptance.js
-```
 
-## Judge demo
+For the desktop demonstration:
 
-Run:
-
-```powershell
-Set-Location D:\DecoyDesk
 powershell -ExecutionPolicy Bypass -File tools\start-demo.ps1
-```
 
-The launcher builds the React client, starts the local backend, verifies health, and opens the compiled client in the secure Electron shell.
+### Safety
 
-## Safety
-
-DecoyDesk remains simulation-only. Its workspaces, assets and MITRE mappings are synthetic educational analogues and it does not perform real attacker techniques or modify real operating-system files.
+DecoyDesk remains a controlled educational/deception simulation. Synthetic workspace assets and synthetic portal interactions are used for analysis. No real operating-system deception, credential collection, exploitation or malware execution is performed.

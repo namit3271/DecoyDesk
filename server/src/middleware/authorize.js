@@ -20,7 +20,9 @@ function authorizeRoles(...allowedRoles) {
         })
       )
 
-      return res.status(403).json({ message: 'You are not authorized to access this resource' })
+      return res
+        .status(403)
+        .json({ message: 'You are not authorized to access this resource' })
     }
 
     next()

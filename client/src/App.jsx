@@ -1,10 +1,39 @@
-import { useCallback, useEffect, useState } from 'react'
-import Dashboard from './components/Dashboard'
-import ReplayPanel from './components/ReplayPanel'
-import SecurityTools from './components/SecurityTools'
-import MitrePanel from './components/MitrePanel'
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react'
+const Dashboard = lazy(() => import('./components/Dashboard'))
+const ReplayPanel = lazy(() => import('./components/ReplayPanel'))
+const SecurityTools = lazy(() => import('./components/SecurityTools'))
+const MitrePanel = lazy(() => import('./components/MitrePanel'))
+const WorkspaceExplorer = lazy(() => import('./components/WorkspaceExplorer'))
+const AdminConsole = lazy(() => import('./components/AdminConsole'))
+const SessionMonitor = lazy(() => import('./components/SessionMonitor'))
+const GuidePanel = lazy(() => import('./components/GuidePanel'))
 import StatusPill from './components/StatusPill'
 import api from './services/api'
+
+const ROLE_META = {
+  USER: {
+    label: 'Workspace User',
+    description: 'Secure personal workspace',
+    accent: 'cyan',
+  },
+  ANALYST: {
+    label: 'Security Analyst',
+    description: 'Detection & investigation console',
+    accent: 'emerald',
+  },
+  ADMIN: {
+    label: 'Security Administrator',
+    description: 'Governance & operations command center',
+    accent: 'orange',
+  },
+}
 
 function App() {
   const [username, setUsername] = useState('')
@@ -18,54 +47,65 @@ function App() {
   const [currentSession, setCurrentSession] = useState(null)
   const [workspace, setWorkspace] = useState(null)
   const [dashboardData, setDashboardData] = useState(null)
-  const [selectedAsset, setSelectedAsset] = useState(null)
   const [dataLoading, setDataLoading] = useState(false)
+  const [activeView, setActiveView] = useState('overview')
+  const [targetSessionId, setTargetSessionId] = useState(null)
 
   const sessionId = currentSession?.id
+  const role = currentUser?.role
+  const roleMeta = role ? ROLE_META[role] : null
+  const investigationSessionId =
+    role === 'USER' ? sessionId : targetSessionId || sessionId
 
-  const clearSession = () => {
+  const clearSession = useCallback(() => {
     sessionStorage.removeItem('decoydesk_token')
     setCurrentUser(null)
     setCurrentSession(null)
     setWorkspace(null)
     setDashboardData(null)
-    setSelectedAsset(null)
-  }
-
-  const loadSessionData = useCallback(async (activeSessionId) => {
-    if (!activeSessionId) return
-
-    setDataLoading(true)
-
-    try {
-      const [workspaceResponse, dashboardResponse] = await Promise.all([
-        api.get('/api/workspace'),
-        api.get('/api/dashboard'),
-      ])
-
-      setWorkspace(workspaceResponse.data)
-      setDashboardData(dashboardResponse.data)
-      setCurrentSession((previous) => ({
-        ...previous,
-        ...dashboardResponse.data.session,
-        riskScore: dashboardResponse.data.session.risk_score,
-        riskLevel: dashboardResponse.data.session.risk_level,
-      }))
-    } catch (error) {
-      if (error.response?.status === 401) {
-        clearSession()
-        setLoginMessageType('error')
-        setLoginMessage('Session expired or is no longer active')
-      } else {
-        setLoginMessageType('error')
-        setLoginMessage(
-          error.response?.data?.message || 'Unable to load session data'
-        )
-      }
-    } finally {
-      setDataLoading(false)
-    }
+    setActiveView('overview')
+    setTargetSessionId(null)
   }, [])
+
+  const loadSessionData = useCallback(
+    async (activeSessionId) => {
+      if (!activeSessionId) return
+
+      setDataLoading(true)
+
+      try {
+        await api.post('/api/workspace/open')
+
+        const [workspaceResponse, dashboardResponse] = await Promise.all([
+          api.get('/api/workspace'),
+          api.get('/api/dashboard'),
+        ])
+
+        setWorkspace(workspaceResponse.data)
+        setDashboardData(dashboardResponse.data)
+        setCurrentSession((previous) => ({
+          ...previous,
+          ...dashboardResponse.data.session,
+          riskScore: dashboardResponse.data.session.risk_score,
+          riskLevel: dashboardResponse.data.session.risk_level,
+        }))
+      } catch (error) {
+        if (error.response?.status === 401) {
+          clearSession()
+          setLoginMessageType('error')
+          setLoginMessage('Session expired or is no longer active')
+        } else {
+          setLoginMessageType('error')
+          setLoginMessage(
+            error.response?.data?.message || 'Unable to load session data'
+          )
+        }
+      } finally {
+        setDataLoading(false)
+      }
+    },
+    [clearSession]
+  )
 
   useEffect(() => {
     const initializeApp = async () => {
@@ -88,7 +128,7 @@ function App() {
     }
 
     initializeApp()
-  }, [])
+  }, [clearSession])
 
   useEffect(() => {
     if (!sessionId) return
@@ -120,7 +160,7 @@ function App() {
       window.clearTimeout(initialLoadTimer)
       window.clearInterval(heartbeatTimer)
     }
-  }, [sessionId, loadSessionData])
+  }, [sessionId, loadSessionData, clearSession])
 
   const handleLogin = async (event) => {
     event.preventDefault()
@@ -146,9 +186,14 @@ function App() {
       setCurrentSession(response.data.session)
       setLoginMessageType('success')
       setLoginMessage(
-        `Authenticated. Initial risk: ${response.data.session.riskLevel} (${response.data.session.riskScore}).`
+        'Authenticated. Initial risk: ' +
+          response.data.session.riskLevel +
+          ' (' +
+          response.data.session.riskScore +
+          ').'
       )
       setPassword('')
+      setActiveView('overview')
     } catch (error) {
       setLoginMessageType('error')
       setLoginMessage(
@@ -163,7 +208,7 @@ function App() {
     try {
       await api.post('/api/auth/logout')
     } catch {
-      // The local session is cleared even when the backend is unavailable.
+      // Clear local state even when the backend is unavailable.
     } finally {
       clearSession()
       setLoginMessageType('success')
@@ -171,308 +216,486 @@ function App() {
     }
   }
 
-  const handleAssetOpen = async (assetId) => {
-    try {
-      const response = await api.post('/api/workspace/assets/' + assetId + '/open')
-
-      const detectionCount = response.data.event?.detections?.length || 0
-      const policyCount = response.data.event?.policyChanges?.length || 0
-
-      if (detectionCount > 0 || policyCount > 0) {
-        setLoginMessageType('success')
-        setLoginMessage(
-          'Security pipeline updated. Detection, risk and policy evaluation completed.'
-        )
-      }
-
-      await loadSessionData(sessionId)
-      const asset = response.data.asset
-      setSelectedAsset(asset)
-    } catch (error) {
-      setLoginMessageType('error')
-      setLoginMessage(
-        error.response?.data?.message || 'Unable to open this asset'
-      )
+  const navigation = useMemo(() => {
+    if (role === 'USER') {
+      return [
+        { id: 'overview', label: 'My Dashboard', icon: '⌂' },
+        { id: 'workspace', label: 'My Workspace', icon: '▦' },
+        { id: 'guide', label: 'Security Guide', icon: '?' },
+      ]
     }
+
+    if (role === 'ANALYST') {
+      return [
+        { id: 'overview', label: 'SOC Overview', icon: '⌂' },
+        { id: 'sessions', label: 'Session Monitor', icon: '◉' },
+        { id: 'workspace', label: 'Workspace', icon: '▦' },
+        { id: 'security', label: 'Security Center', icon: '◈' },
+        { id: 'replay', label: 'Attack Replay', icon: '▶' },
+        { id: 'mitre', label: 'MITRE Mapping', icon: '◎' },
+        { id: 'guide', label: 'Security Guide', icon: '?' },
+      ]
+    }
+
+    return [
+      { id: 'overview', label: 'Command Center', icon: '⌂' },
+      { id: 'sessions', label: 'Session Monitor', icon: '◉' },
+      { id: 'workspace', label: 'Workspace', icon: '▦' },
+      { id: 'security', label: 'Security Center', icon: '◈' },
+      { id: 'replay', label: 'Attack Replay', icon: '▶' },
+      { id: 'mitre', label: 'MITRE Mapping', icon: '◎' },
+      { id: 'admin', label: 'Administration', icon: '⚙' },
+      { id: 'guide', label: 'Security Guide', icon: '?' },
+    ]
+  }, [role])
+
+  if (!currentUser || !currentSession || !dashboardData) {
+    return (
+      <LoginScreen
+        username={username}
+        password={password}
+        showPassword={showPassword}
+        isLoggingIn={isLoggingIn}
+        backendStatus={backendStatus}
+        message={loginMessage}
+        messageType={loginMessageType}
+        onUsernameChange={setUsername}
+        onPasswordChange={setPassword}
+        onTogglePassword={() => setShowPassword((value) => !value)}
+        onSubmit={handleLogin}
+      />
+    )
   }
 
   return (
-    <section className="min-h-screen bg-slate-950 px-4 py-8 text-white">
-      <div className="mx-auto max-w-7xl">
-        <header className="mb-8">
-          <div className="flex flex-col gap-6 rounded-2xl border border-slate-800 bg-slate-900/80 p-6 shadow-2xl backdrop-blur sm:flex-row sm:items-end sm:justify-between">
-            <div>
-              <div className="flex items-center gap-3">
-                <span className="h-3 w-3 rounded-full bg-cyan-400 shadow-lg shadow-cyan-400/40" />
-                <p className="text-xs font-semibold uppercase tracking-[0.28em] text-cyan-300">
-                  Security Operations Lab
-                </p>
-              </div>
-              <h1 className="mt-2 text-4xl font-bold tracking-tight text-white sm:text-5xl">
-                DECOYDESK
-              </h1>
-              <p className="mt-2 max-w-2xl text-sm text-slate-400">
-                Interactive cyber-deception and attack-analysis platform.
-              </p>
-            </div>
+    <div className="min-h-screen bg-[#050816] text-white">
+      <aside className="fixed inset-y-0 left-0 hidden w-72 border-r border-slate-800/90 bg-slate-950/95 p-5 lg:flex lg:flex-col">
+        <BrandBlock />
 
-            <div className="flex flex-wrap gap-2 text-xs">
-              <StatusPill
-                label="Backend"
-                value={backendStatus}
-                tone={
-                  backendStatus === 'online'
-                    ? 'green'
-                    : backendStatus === 'offline'
-                      ? 'red'
-                      : 'amber'
-                }
+        <div className="mt-8 rounded-2xl border border-slate-800 bg-slate-900/80 p-4">
+          <p className="text-[10px] uppercase tracking-[0.2em] text-slate-600">
+            Signed in as
+          </p>
+          <p className="mt-2 truncate font-semibold text-white">
+            {currentUser.username}
+          </p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <span className="rounded-full border border-cyan-800 bg-cyan-950/30 px-2.5 py-1 text-[10px] font-bold uppercase text-cyan-300">
+              {currentUser.role}
+            </span>
+            <span
+              className={`rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase ${riskBadge(currentSession.riskLevel)}`}
+            >
+              {currentSession.riskLevel}
+            </span>
+          </div>
+        </div>
+
+        <nav className="mt-8 space-y-2">
+          {navigation.map((item) => (
+            <NavItem
+              key={item.id}
+              item={item}
+              active={activeView === item.id}
+              onClick={() => setActiveView(item.id)}
+            />
+          ))}
+        </nav>
+
+        <div className="mt-auto">
+          <div className="mb-4 rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
+            <p className="text-[10px] uppercase tracking-[0.2em] text-slate-600">
+              Session
+            </p>
+            <p className="mt-2 break-all text-xs text-slate-400">{sessionId}</p>
+            <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-slate-800">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-emerald-400 via-amber-400 to-red-500 transition-all"
+                style={{
+                  width: Math.min(currentSession.riskScore || 0, 100) + '%',
+                }}
               />
-              {currentUser && (
-                <StatusPill label="Role" value={currentUser.role} tone="blue" />
-              )}
-              {currentSession && (
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="w-full rounded-xl border border-slate-800 bg-slate-900 px-4 py-3 text-sm font-semibold text-slate-300 transition hover:border-red-900 hover:bg-red-950/20 hover:text-red-300"
+          >
+            End session
+          </button>
+        </div>
+      </aside>
+
+      <main className="min-h-screen lg:pl-72">
+        <header className="sticky top-0 z-30 border-b border-slate-800/80 bg-[#050816]/90 px-4 py-4 backdrop-blur-xl sm:px-6">
+          <div className="flex items-center justify-between gap-4">
+            <div className="min-w-0">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-slate-600">
+                {roleMeta?.description}
+              </p>
+              <h1 className="mt-1 truncate text-lg font-bold text-white sm:text-xl">
+                {navigation.find((item) => item.id === activeView)?.label ||
+                  'Dashboard'}
+              </h1>
+            </div>
+            <div className="flex shrink-0 items-center gap-2">
+              <StatusPill
+                label="API"
+                value={backendStatus}
+                tone={backendStatus === 'online' ? 'green' : 'red'}
+              />
+              <StatusPill
+                label="Mode"
+                value={currentSession.mode}
+                tone={currentSession.mode === 'DECEPTION' ? 'red' : 'slate'}
+              />
+              <div className="hidden sm:block">
                 <StatusPill
-                  label="Mode"
-                  value={currentSession.mode}
-                  tone={currentSession.mode === 'DECEPTION' ? 'red' : 'slate'}
+                  label="Risk"
+                  value={currentSession.riskScore + '/100'}
+                  tone={riskTone(currentSession.riskLevel)}
                 />
-              )}
-              {window.decoyDesk?.desktop && (
-                <StatusPill label="Runtime" value="Electron" tone="purple" />
-              )}
+              </div>
             </div>
           </div>
 
-          {currentSession && (
-            <section className="mt-4 rounded-2xl border border-slate-800 bg-slate-900 p-4">
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                  <p className="text-xs uppercase tracking-[0.18em] text-slate-500">
-                    Session risk
-                  </p>
-                  <p className="mt-1 text-sm text-slate-300">
-                    Session {currentSession.id.slice(0, 8)} · {currentSession.status}
-                  </p>
-                </div>
-                <p className="text-xl font-bold text-white">
-                  {currentSession.riskScore ?? 0}
-                  <span className="ml-2 text-xs font-medium uppercase tracking-wide text-slate-500">
-                    / 100 · {currentSession.riskLevel || 'LOW'}
-                  </span>
-                </p>
-              </div>
-              <div className="mt-3 h-2 overflow-hidden rounded-full bg-slate-800">
-                <div
-                  className="h-full rounded-full bg-gradient-to-r from-emerald-400 via-amber-400 to-red-500 transition-all duration-500"
-                  style={{ width: `${Math.min(currentSession.riskScore ?? 0, 100)}%` }}
-                />
-              </div>
-            </section>
-          )}
+          <div className="mt-4 flex gap-2 overflow-x-auto lg:hidden">
+            {navigation.map((item) => (
+              <NavItem
+                key={item.id}
+                item={item}
+                active={activeView === item.id}
+                onClick={() => setActiveView(item.id)}
+                compact
+              />
+            ))}
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="shrink-0 rounded-xl border border-slate-800 px-3 py-2 text-xs font-semibold text-slate-400"
+            >
+              Exit
+            </button>
+          </div>
         </header>
 
-        {currentUser && currentSession && dashboardData ? (
-          <div className="space-y-6">
-            <Dashboard
-              data={dashboardData}
-              onRefresh={() => loadSessionData(sessionId)}
-              onLogout={handleLogout}
-            />
+        <div className="mx-auto max-w-[1500px] p-4 sm:p-6 xl:p-8">
+          {dataLoading && (
+            <div className="mb-4 rounded-xl border border-cyan-900/40 bg-cyan-950/20 px-4 py-3 text-sm text-cyan-300">
+              Updating live security state...
+            </div>
+          )}
 
-            <section className="rounded-2xl border border-slate-800 bg-slate-900 p-6 shadow-xl">
-              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                  <p className="text-xs uppercase tracking-wide text-slate-500">
-                    Current workspace
+          <Suspense
+            fallback={
+              <div className="flex min-h-[360px] items-center justify-center rounded-3xl border border-slate-800 bg-slate-900/70 p-8">
+                <div className="text-center">
+                  <div className="mx-auto h-10 w-10 animate-spin rounded-full border-2 border-slate-700 border-t-cyan-400" />
+                  <p className="mt-4 text-sm font-bold text-slate-300">
+                    Loading DecoyDesk workspace…
                   </p>
-                  <h2 className="mt-1 text-2xl font-semibold">
-                    {workspace?.workspaceType || 'Loading workspace...'}
-                  </h2>
+                  <p className="mt-1 text-xs text-slate-600">
+                    Preparing the selected security module.
+                  </p>
                 </div>
-                <span className="rounded-full border border-slate-700 px-3 py-1 text-xs text-slate-400">
-                  Session {currentSession.id.slice(0, 8)}...
-                </span>
               </div>
+            }
+          >
+            {activeView === 'overview' && (
+              <Dashboard
+                data={dashboardData}
+                workspace={workspace}
+                role={role}
+                sessionId={sessionId}
+                onRefresh={() => loadSessionData(sessionId)}
+                onLogout={handleLogout}
+                onNavigate={setActiveView}
+                onSelectSession={(id) => setTargetSessionId(id)}
+              />
+            )}
 
-              {dataLoading ? (
-                <p className="mt-8 text-sm text-slate-400">
-                  Refreshing security state...
-                </p>
-              ) : (
-                <div className="mt-6 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-                  {workspace?.assets?.map((asset) => (
-                    <article
-                      key={asset.id}
-                      className="rounded-xl border border-slate-800 bg-slate-950 p-4 transition hover:border-slate-600"
-                    >
-                      <div className="flex items-start justify-between gap-4">
-                        <div>
-                          <p className="text-base font-semibold text-white">
-                            {asset.name}
-                          </p>
-                          <p className="mt-1 text-xs text-slate-500">
-                            {asset.type}
-                          </p>
-                        </div>
-                        <span className="rounded-full border border-slate-700 px-2 py-1 text-[10px] uppercase tracking-wide text-slate-400">
-                          {asset.sensitivity}
-                        </span>
-                      </div>
+            {activeView === 'workspace' && (
+              <WorkspaceExplorer
+                workspace={workspace}
+                onRefresh={() => loadSessionData(sessionId)}
+              />
+            )}
 
-                      <button
-                        type="button"
-                        onClick={() => handleAssetOpen(asset.id)}
-                        className="mt-4 w-full rounded-lg border border-slate-700 px-3 py-2 text-sm font-medium text-slate-200 transition hover:bg-slate-800"
-                      >
-                        View asset
-                      </button>
-                    </article>
-                  ))}
-                </div>
-              )}
-            </section>
+            {activeView === 'security' && (
+              <SecurityTools
+                role={role}
+                sessionId={investigationSessionId}
+                ownSessionId={sessionId}
+                onRefresh={() => loadSessionData(sessionId)}
+                onNavigate={setActiveView}
+              />
+            )}
 
-            <ReplayPanel sessionId={sessionId} />
+            {activeView === 'replay' && (
+              <ReplayPanel
+                sessionId={investigationSessionId}
+                ownSessionId={sessionId}
+              />
+            )}
 
-            <SecurityTools
-              role={currentUser.role}
-              onRefresh={() => loadSessionData(sessionId)}
-            />
+            {activeView === 'mitre' && (
+              <MitrePanel
+                sessionId={investigationSessionId}
+                ownSessionId={sessionId}
+              />
+            )}
 
-            <MitrePanel sessionId={sessionId} />
+            {activeView === 'sessions' && role !== 'USER' && (
+              <SessionMonitor
+                currentSessionId={investigationSessionId}
+                onSelectSession={setTargetSessionId}
+                onRefresh={() => loadSessionData(sessionId)}
+              />
+            )}
 
-            {selectedAsset && (
-              <section className="rounded-2xl border border-blue-900/50 bg-slate-900 p-6 shadow-xl">
-                <div className="flex items-start justify-between gap-4">
-                  <div>
-                    <p className="text-xs uppercase tracking-wide text-blue-400">
-                      Synthetic asset preview
-                    </p>
-                    <h2 className="mt-1 text-xl font-semibold">
-                      {selectedAsset.name}
-                    </h2>
-                  </div>
+            {activeView === 'admin' && role === 'ADMIN' && (
+              <AdminConsole currentUser={currentUser} />
+            )}
+
+            {activeView === 'guide' && <GuidePanel role={role} />}
+          </Suspense>
+
+          {loginMessage && (
+            <div
+              className={`mt-6 rounded-xl border px-4 py-3 text-sm ${
+                loginMessageType === 'success'
+                  ? 'border-emerald-900/50 bg-emerald-950/20 text-emerald-300'
+                  : 'border-red-900/50 bg-red-950/20 text-red-300'
+              }`}
+            >
+              {loginMessage}
+            </div>
+          )}
+        </div>
+      </main>
+    </div>
+  )
+}
+
+function LoginScreen({
+  username,
+  password,
+  showPassword,
+  isLoggingIn,
+  backendStatus,
+  message,
+  messageType,
+  onUsernameChange,
+  onPasswordChange,
+  onTogglePassword,
+  onSubmit,
+}) {
+  return (
+    <main className="min-h-screen overflow-hidden bg-[#050816] text-white">
+      <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_20%,rgba(34,211,238,0.12),transparent_28%),radial-gradient(circle_at_80%_10%,rgba(168,85,247,0.1),transparent_22%)]" />
+
+      <div className="relative mx-auto flex min-h-screen max-w-6xl items-center justify-center p-5">
+        <section className="grid w-full overflow-hidden rounded-[32px] border border-slate-800 bg-slate-950/90 shadow-2xl lg:grid-cols-[1.1fr_0.9fr]">
+          <div className="hidden border-r border-slate-800 p-10 lg:block xl:p-14">
+            <BrandBlock large />
+            <div className="mt-20">
+              <p className="text-sm font-semibold uppercase tracking-[0.24em] text-cyan-300">
+                Interactive cyber-deception
+              </p>
+              <h1 className="mt-4 max-w-xl text-5xl font-black leading-tight text-white">
+                Detect patterns.
+                <br />
+                Measure risk.
+                <br />
+                Adapt the workspace.
+              </h1>
+              <p className="mt-6 max-w-lg text-sm leading-7 text-slate-400">
+                DecoyDesk demonstrates a complete defensive loop from
+                authentication and event collection to detection, risk, policy,
+                deception, investigation and reporting.
+              </p>
+            </div>
+          </div>
+
+          <div className="p-6 sm:p-10">
+            <div className="lg:hidden">
+              <BrandBlock />
+            </div>
+
+            <div className="mt-8">
+              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-600">
+                Secure authentication
+              </p>
+              <h2 className="mt-2 text-3xl font-black text-white">
+                Enter DecoyDesk
+              </h2>
+              <p className="mt-2 text-sm leading-6 text-slate-500">
+                Your session receives its own risk context and workspace mode.
+              </p>
+            </div>
+
+            <form onSubmit={onSubmit} className="mt-8 space-y-5">
+              <Field
+                label="Username"
+                value={username}
+                onChange={onUsernameChange}
+                placeholder="Enter username"
+                autoComplete="username"
+              />
+
+              <div>
+                <label className="mb-2 block text-sm font-semibold text-slate-300">
+                  Password
+                </label>
+                <div className="relative">
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    value={password}
+                    onChange={(event) => onPasswordChange(event.target.value)}
+                    placeholder="Enter password"
+                    autoComplete="current-password"
+                    className="w-full rounded-xl border border-slate-800 bg-slate-900 px-4 py-3 pr-20 text-sm text-white outline-none transition placeholder:text-slate-700 focus:border-cyan-700"
+                  />
                   <button
                     type="button"
-                    onClick={() => setSelectedAsset(null)}
-                    className="text-sm text-slate-400 hover:text-white"
+                    onClick={onTogglePassword}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-500 hover:text-slate-200"
                   >
-                    Close
+                    {showPassword ? 'Hide' : 'Show'}
                   </button>
                 </div>
-
-                <div className="mt-5 grid gap-3 sm:grid-cols-4">
-                  <div>
-                    <p className="text-xs text-slate-500">Type</p>
-                    <p className="mt-1 text-sm text-slate-200">
-                      {selectedAsset.type}
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-xs text-slate-500">Sensitivity</p>
-                    <p className="mt-1 text-sm text-slate-200">
-                      {selectedAsset.sensitivity}
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-xs text-slate-500">Workspace</p>
-                    <p className="mt-1 text-sm text-slate-200">
-                      {selectedAsset.workspace_type}
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-xs text-slate-500">Data reference</p>
-                    <p className="mt-1 truncate text-sm text-slate-200">
-                      {selectedAsset.data_reference}
-                    </p>
-                  </div>
-                </div>
-
-                <p className="mt-5 rounded-lg border border-slate-800 bg-slate-950 p-4 text-sm text-slate-400">
-                  This is a controlled synthetic resource. DecoyDesk does not
-                  modify real operating-system files.
-                </p>
-              </section>
-            )}
-
-            {loginMessage && (
-              <p
-                className={`text-sm ${
-                  loginMessageType === 'success'
-                    ? 'text-green-400'
-                    : 'text-red-400'
-                }`}
-              >
-                {loginMessage}
-              </p>
-            )}
-          </div>
-        ) : currentUser && currentSession ? (
-          <div className="mx-auto max-w-2xl rounded-2xl border border-slate-800 bg-slate-900 p-6 shadow-xl">
-            <p className="text-sm text-slate-400">Loading dashboard...</p>
-          </div>
-        ) : (
-          <div className="mx-auto w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900 p-6 shadow-xl">
-            <h2 className="text-2xl font-semibold">Secure Login</h2>
-
-            <form onSubmit={handleLogin} className="mt-6">
-              <label className="mb-2 block text-sm font-medium text-slate-300">
-                Username
-              </label>
-              <input
-                type="text"
-                value={username}
-                onChange={(event) => setUsername(event.target.value)}
-                placeholder="Enter your username"
-                autoComplete="username"
-                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2.5 text-white outline-none focus:border-blue-500"
-              />
-
-              <label className="mb-2 mt-4 block text-sm font-medium text-slate-300">
-                Password
-              </label>
-              <input
-                type={showPassword ? 'text' : 'password'}
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                placeholder="Enter your password"
-                autoComplete="current-password"
-                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2.5 text-white outline-none focus:border-blue-500"
-              />
-
-              <button
-                type="button"
-                onClick={() => setShowPassword(!showPassword)}
-                className="mt-2 text-sm text-blue-400 hover:text-blue-300"
-              >
-                {showPassword ? 'Hide password' : 'Show password'}
-              </button>
+              </div>
 
               <button
                 type="submit"
-                disabled={isLoggingIn}
-                className="mt-5 w-full rounded-lg bg-blue-600 px-4 py-2.5 font-semibold transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
+                disabled={isLoggingIn || backendStatus === 'offline'}
+                className="w-full rounded-xl bg-cyan-500 px-4 py-3.5 text-sm font-black text-slate-950 transition hover:bg-cyan-400 disabled:cursor-not-allowed disabled:opacity-50"
               >
-                {isLoggingIn ? 'Authenticating...' : 'Login'}
+                {isLoggingIn ? 'Authenticating...' : 'Authenticate session'}
               </button>
 
-              {loginMessage && (
-                <p
-                  className={`mt-3 text-sm ${
-                    loginMessageType === 'success'
-                      ? 'text-green-400'
-                      : 'text-red-400'
+              <div className="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-900/60 px-4 py-3 text-xs">
+                <span className="text-slate-500">Backend</span>
+                <span
+                  className={
+                    backendStatus === 'online'
+                      ? 'text-emerald-300'
+                      : 'text-red-300'
+                  }
+                >
+                  {backendStatus}
+                </span>
+              </div>
+
+              {message && (
+                <div
+                  className={`rounded-xl border px-4 py-3 text-sm ${
+                    messageType === 'success'
+                      ? 'border-emerald-900/50 bg-emerald-950/20 text-emerald-300'
+                      : 'border-red-900/50 bg-red-950/20 text-red-300'
                   }`}
                 >
-                  {loginMessage}
-                </p>
+                  {message}
+                </div>
               )}
             </form>
+
+            <p className="mt-8 text-center text-xs leading-5 text-slate-700">
+              Synthetic training environment · no real operating-system files
+              are modified
+            </p>
           </div>
-        )}
+        </section>
       </div>
-    </section>
+    </main>
+  )
+}
+
+function Field({ label, value, onChange, placeholder, autoComplete }) {
+  return (
+    <div>
+      <label className="mb-2 block text-sm font-semibold text-slate-300">
+        {label}
+      </label>
+      <input
+        type="text"
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        placeholder={placeholder}
+        autoComplete={autoComplete}
+        className="w-full rounded-xl border border-slate-800 bg-slate-900 px-4 py-3 text-sm text-white outline-none transition placeholder:text-slate-700 focus:border-cyan-700"
+      />
+    </div>
+  )
+}
+
+function BrandBlock({ large = false }) {
+  return (
+    <div>
+      <div className="flex items-center gap-3">
+        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-cyan-500 text-lg font-black text-slate-950 shadow-lg shadow-cyan-500/20">
+          D
+        </div>
+        <div>
+          <p className="text-lg font-black tracking-[0.14em] text-white">
+            DECOYDESK
+          </p>
+          <p className="text-[9px] font-semibold uppercase tracking-[0.22em] text-slate-600">
+            Cyber Deception Lab
+          </p>
+        </div>
+      </div>
+      {large && (
+        <p className="mt-5 text-xs leading-5 text-slate-600">
+          Interactive Cyber-Deception And Attack Analysis
+        </p>
+      )}
+    </div>
+  )
+}
+
+function NavItem({ item, active, onClick, compact = false }) {
+  return (
+    <button
+      type="button"
+      data-nav={item.id}
+      aria-current={active ? 'page' : undefined}
+      title={item.label}
+      onClick={onClick}
+      className={`flex shrink-0 items-center gap-3 rounded-xl border px-3 py-2.5 text-left text-sm font-semibold transition ${
+        active
+          ? 'border-cyan-800 bg-cyan-950/40 text-cyan-200 shadow-lg shadow-cyan-950/20'
+          : 'border-transparent text-slate-500 hover:border-slate-800 hover:bg-slate-900 hover:text-slate-200'
+      } ${compact ? 'min-w-max' : 'w-full'}`}
+    >
+      <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-slate-950 text-xs">
+        {item.icon}
+      </span>
+      <span>{item.label}</span>
+    </button>
+  )
+}
+
+function riskBadge(level) {
+  return (
+    {
+      LOW: 'border-emerald-800 bg-emerald-950/30 text-emerald-300',
+      MEDIUM: 'border-amber-800 bg-amber-950/30 text-amber-300',
+      HIGH: 'border-red-800 bg-red-950/30 text-red-300',
+      CRITICAL: 'border-red-800 bg-red-950/30 text-red-300',
+    }[level] || 'border-slate-700 bg-slate-950 text-slate-400'
+  )
+}
+
+function riskTone(level) {
+  return (
+    {
+      LOW: 'green',
+      MEDIUM: 'amber',
+      HIGH: 'red',
+      CRITICAL: 'red',
+    }[level] || 'slate'
   )
 }
 

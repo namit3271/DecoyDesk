@@ -12,14 +12,16 @@ const mappings = [
     techniqueId: 'T1083',
     techniqueName: 'File and Directory Discovery',
     tactic: 'Discovery',
-    behavior: 'Enumerating synthetic workspace resources to understand available files.',
+    behavior:
+      'Enumerating synthetic workspace resources to understand available files.',
     trigger: 'ASSET_VIEW activity in the workspace',
   },
   {
     techniqueId: 'T1005',
     techniqueName: 'Data from Local System',
     tactic: 'Collection',
-    behavior: 'Repeated access to sensitive, local-looking synthetic resources.',
+    behavior:
+      'Repeated access to sensitive, local-looking synthetic resources.',
     trigger: 'Sensitive asset access burst detection',
   },
   {
@@ -33,25 +35,33 @@ const mappings = [
 
 function getMitreMapping(sessionId) {
   const loginObserved = Boolean(
-    db.prepare(
-      "SELECT id FROM audit_logs WHERE session_id = ? AND action = 'LOGIN_SUCCESS' LIMIT 1"
-    ).get(sessionId)
+    db
+      .prepare(
+        "SELECT id FROM audit_logs WHERE session_id = ? AND action = 'LOGIN_SUCCESS' LIMIT 1"
+      )
+      .get(sessionId)
   )
 
-  const assetViewCount = db.prepare(
-    "SELECT COUNT(*) AS count FROM events WHERE session_id = ? AND event_type = 'ASSET_VIEW'"
-  ).get(sessionId).count
+  const assetViewCount = db
+    .prepare(
+      "SELECT COUNT(*) AS count FROM events WHERE session_id = ? AND event_type = 'ASSET_VIEW'"
+    )
+    .get(sessionId).count
 
   const sensitiveDetection = Boolean(
-    db.prepare(
-      "SELECT id FROM detections WHERE session_id = ? AND rule_name = 'SENSITIVE_ASSET_BURST' LIMIT 1"
-    ).get(sessionId)
+    db
+      .prepare(
+        "SELECT id FROM detections WHERE session_id = ? AND rule_name = 'SENSITIVE_ASSET_BURST' LIMIT 1"
+      )
+      .get(sessionId)
   )
 
   const credentialsObserved = Boolean(
-    db.prepare(
-      "SELECT e.id FROM events e JOIN assets a ON a.id = e.asset_id WHERE e.session_id = ? AND e.event_type = 'ASSET_VIEW' AND a.name = 'Credentials.txt' LIMIT 1"
-    ).get(sessionId)
+    db
+      .prepare(
+        "SELECT e.id FROM events e JOIN assets a ON a.id = e.asset_id WHERE e.session_id = ? AND e.event_type = 'ASSET_VIEW' AND a.name = 'Credentials.txt' LIMIT 1"
+      )
+      .get(sessionId)
   )
 
   const observed = {

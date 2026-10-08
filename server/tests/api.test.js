@@ -76,14 +76,425 @@ describe('DecoyDesk API', () => {
       const mitre = await request(app).get('/api/mitre').set(auth)
       expect(mitre.status).toBe(200)
       expect(mitre.body.mappings).toEqual(expect.any(Array))
-      expect(mitre.body.mappings.some((item) => item.techniqueId === 'T1078')).toBe(true)
+      expect(
+        mitre.body.mappings.some((item) => item.techniqueId === 'T1078')
+      ).toBe(true)
 
       const csv = await request(app).get('/api/reports/incident.csv').set(auth)
       expect(csv.status).toBe(200)
       expect(csv.headers['content-type']).toMatch(/text\/csv/)
-      expect(csv.headers['content-disposition']).toMatch(/decoydesk-incident-evidence\.csv/)
+      expect(csv.headers['content-disposition']).toMatch(
+        /decoydesk-incident-evidence\.csv/
+      )
       expect(csv.text).toMatch(/"record_type","record_id","timestamp"/)
     } finally {
+      db.prepare('DELETE FROM users WHERE id = ?').run(user.id)
+    }
+  })
+
+  test('initial risk is translated into the initial response mode', async () => {
+    const password = 'Test_' + crypto.randomBytes(10).toString('hex')
+    const user = await createUser({
+      username: unique('jest_initial_policy'),
+      password,
+      role: 'USER',
+    })
+
+    try {
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        const failed = await request(app)
+          .post('/api/auth/login')
+          .send({ username: user.username, password: 'Wrong_' + attempt + 'X' })
+        expect(failed.status).toBe(401)
+      }
+
+      const loginData = await login(user.username, password)
+
+      expect(loginData.session.riskScore).toBeGreaterThanOrEqual(35)
+      expect(loginData.session.riskLevel).toBe('MEDIUM')
+      expect(loginData.session.mode).toBe('MONITORED')
+    } finally {
+      db.prepare('DELETE FROM users WHERE id = ?').run(user.id)
+    }
+  })
+
+  test('USER receives a real synthetic file preview when opening an asset', async () => {
+    const password = 'Test_' + crypto.randomBytes(10).toString('hex')
+    const user = await createUser({
+      username: unique('jest_user'),
+      password,
+      role: 'USER',
+    })
+
+    try {
+      const loginData = await login(user.username, password)
+      const auth = { Authorization: 'Bearer ' + loginData.token }
+
+      const workspace = await request(app).get('/api/workspace').set(auth)
+      expect(workspace.status).toBe(200)
+      expect(workspace.body.workspaceType).toBe('NORMAL')
+      expect(workspace.body.assets.length).toBeGreaterThan(0)
+
+      const firstOpen = await request(app).post('/api/workspace/open').set(auth)
+      expect(firstOpen.status).toBe(201)
+      expect(firstOpen.body.alreadyOpened).toBe(false)
+
+      const secondOpen = await request(app)
+        .post('/api/workspace/open')
+        .set(auth)
+      expect(secondOpen.status).toBe(200)
+      expect(secondOpen.body.alreadyOpened).toBe(true)
+
+      const workspaceOpenCount = db
+        .prepare(
+          "SELECT COUNT(*) AS count FROM events WHERE session_id = ? AND event_type = 'WORKSPACE_OPEN'"
+        )
+        .get(loginData.session.id).count
+      expect(workspaceOpenCount).toBe(1)
+
+      const assetId = workspace.body.assets[0].id
+      const opened = await request(app)
+        .post('/api/workspace/assets/' + assetId + '/open')
+        .set(auth)
+
+      expect(opened.status).toBe(201)
+      expect(opened.body.asset.id).toBe(assetId)
+      expect(opened.body.preview).toEqual(
+        expect.objectContaining({
+          format: expect.any(String),
+          banner: expect.stringMatching(/SYNTHETIC/),
+        })
+      )
+      expect(opened.body.event.event_type).toBe('ASSET_VIEW')
+    } finally {
+      db.prepare('DELETE FROM users WHERE id = ?').run(user.id)
+    }
+  })
+
+  test('USER can open and download a synthetic asset with telemetry', async () => {
+    const password = 'Test_' + crypto.randomBytes(10).toString('hex')
+    const user = await createUser({
+      username: unique('jest_file_user'),
+      password,
+      role: 'USER',
+    })
+
+    try {
+      const loginData = await login(user.username, password)
+      const auth = { Authorization: 'Bearer ' + loginData.token }
+
+      const workspace = await request(app).get('/api/workspace').set(auth)
+      const asset = workspace.body.assets[0]
+
+      const downloaded = await request(app)
+        .post('/api/workspace/assets/' + asset.id + '/download')
+        .set(auth)
+
+      expect(downloaded.status).toBe(201)
+      expect(downloaded.body.event.event_type).toBe('ASSET_DOWNLOAD')
+      expect(downloaded.body.download.synthetic).toBe(true)
+
+      const searched = await request(app)
+        .post('/api/workspace/search')
+        .set(auth)
+        .send({ query: asset.name.split('.')[0] })
+
+      expect(searched.status).toBe(200)
+      expect(searched.body.resultCount).toBeGreaterThan(0)
+      expect(searched.body.assets.some((item) => item.id === asset.id)).toBe(
+        true
+      )
+    } finally {
+      db.prepare('DELETE FROM users WHERE id = ?').run(user.id)
+    }
+  })
+
+  test('USER crossing five sensitive files moves the session into DECEPTION mode', async () => {
+    const password = 'Test_' + crypto.randomBytes(10).toString('hex')
+    const user = await createUser({
+      username: unique('jest_user_deception'),
+      password,
+      role: 'USER',
+    })
+
+    try {
+      const loginData = await login(user.username, password)
+      const auth = { Authorization: 'Bearer ' + loginData.token }
+
+      const workspace = await request(app).get('/api/workspace').set(auth)
+      expect(workspace.status).toBe(200)
+      expect(workspace.body.workspaceType).toBe('NORMAL')
+
+      const assets = workspace.body.assets.slice(0, 5)
+      expect(assets).toHaveLength(5)
+
+      for (const asset of assets) {
+        const opened = await request(app)
+          .post('/api/workspace/assets/' + asset.id + '/open')
+          .set(auth)
+
+        expect(opened.status).toBe(201)
+      }
+
+      const dashboard = await request(app).get('/api/dashboard').set(auth)
+      expect(dashboard.status).toBe(200)
+      expect(dashboard.body.session.risk_level).toBe('HIGH')
+      expect(dashboard.body.session.mode).toBe('DECEPTION')
+
+      const decoyWorkspace = await request(app).get('/api/workspace').set(auth)
+
+      expect(decoyWorkspace.status).toBe(200)
+      expect(decoyWorkspace.body.workspaceType).toBe('DECOY')
+      expect(decoyWorkspace.body.assets.length).toBeGreaterThan(0)
+      expect(decoyWorkspace.body.banner).toMatch(/deception mode/i)
+
+      const portal = await request(app)
+        .post('/api/workspace/decoy-portal/interact')
+        .set(auth)
+
+      expect(portal.status).toBe(201)
+      expect(portal.body.event.event_type).toBe('USER_ACTION')
+    } finally {
+      db.prepare('DELETE FROM users WHERE id = ?').run(user.id)
+    }
+  })
+
+  test('deception portal interaction creates dedicated detection evidence', async () => {
+    const password = 'Test_' + crypto.randomBytes(10).toString('hex')
+    const analyst = await createUser({
+      username: unique('jest_portal_analyst'),
+      password,
+      role: 'ANALYST',
+    })
+
+    try {
+      const loginData = await login(analyst.username, password)
+      const auth = { Authorization: 'Bearer ' + loginData.token }
+
+      const simulation = await request(app)
+        .post('/api/simulator/run')
+        .set(auth)
+        .send({ scenario: 'SUSPICIOUS_BURST' })
+
+      expect(simulation.status).toBe(201)
+
+      const portal = await request(app)
+        .post('/api/workspace/decoy-portal/interact')
+        .set(auth)
+
+      expect(portal.status).toBe(201)
+
+      const investigation = await request(app)
+        .get('/api/investigation')
+        .set(auth)
+
+      expect(investigation.status).toBe(200)
+      expect(
+        investigation.body.detections.some(
+          (item) => item.rule_name === 'DECOY_PORTAL_INTERACTION'
+        )
+      ).toBe(true)
+    } finally {
+      db.prepare('DELETE FROM users WHERE id = ?').run(analyst.id)
+    }
+  })
+
+  test('USER cannot access analyst operations APIs', async () => {
+    const password = 'Test_' + crypto.randomBytes(10).toString('hex')
+    const user = await createUser({
+      username: unique('jest_user_denied'),
+      password,
+      role: 'USER',
+    })
+
+    try {
+      const loginData = await login(user.username, password)
+      const token = 'Bearer ' + loginData.token
+      const responses = await Promise.all([
+        request(app).get('/api/investigation').set('Authorization', token),
+        request(app).get('/api/replay').set('Authorization', token),
+        request(app).get('/api/mitre').set('Authorization', token),
+        request(app).get('/api/reports/incident').set('Authorization', token),
+        request(app)
+          .post('/api/simulator/run')
+          .set('Authorization', token)
+          .send({
+            scenario: 'SUSPICIOUS_BURST',
+          }),
+      ])
+
+      responses.forEach((response) => {
+        expect(response.status).toBe(403)
+      })
+    } finally {
+      db.prepare('DELETE FROM users WHERE id = ?').run(user.id)
+    }
+  })
+
+  test('role dashboards return role-scoped data', async () => {
+    const password = 'Test_' + crypto.randomBytes(10).toString('hex')
+    const analyst = await createUser({
+      username: unique('jest_role_analyst'),
+      password,
+      role: 'ANALYST',
+    })
+    const admin = await createUser({
+      username: unique('jest_role_admin'),
+      password,
+      role: 'ADMIN',
+    })
+
+    try {
+      const analystLogin = await login(analyst.username, password)
+      const analystDashboard = await request(app)
+        .get('/api/dashboard')
+        .set('Authorization', 'Bearer ' + analystLogin.token)
+
+      expect(analystDashboard.status).toBe(200)
+      expect(analystDashboard.body.role).toBe('ANALYST')
+      expect(analystDashboard.body.scope).toBe('SECURITY_OPERATIONS')
+      expect(analystDashboard.body.global.activeSessions).toEqual(
+        expect.any(Number)
+      )
+      expect(analystDashboard.body.admin).toBeNull()
+
+      const adminLogin = await login(admin.username, password)
+      const adminDashboard = await request(app)
+        .get('/api/dashboard')
+        .set('Authorization', 'Bearer ' + adminLogin.token)
+
+      expect(adminDashboard.status).toBe(200)
+      expect(adminDashboard.body.role).toBe('ADMIN')
+      expect(adminDashboard.body.admin.totalUsers).toEqual(expect.any(Number))
+    } finally {
+      db.prepare('DELETE FROM users WHERE id = ?').run(analyst.id)
+      db.prepare('DELETE FROM users WHERE id = ?').run(admin.id)
+    }
+  })
+
+  test('ANALYST can inspect another session without gaining admin access', async () => {
+    const password = 'Test_' + crypto.randomBytes(10).toString('hex')
+    const analyst = await createUser({
+      username: unique('jest_scope_analyst'),
+      password,
+      role: 'ANALYST',
+    })
+    const victim = await createUser({
+      username: unique('jest_scope_user'),
+      password,
+      role: 'USER',
+    })
+
+    try {
+      const victimLogin = await login(victim.username, password)
+      const analystLogin = await login(analyst.username, password)
+      const analystAuth = { Authorization: 'Bearer ' + analystLogin.token }
+
+      const sessions = await request(app)
+        .get('/api/analyst/sessions')
+        .set(analystAuth)
+
+      expect(sessions.status).toBe(200)
+      expect(
+        sessions.body.sessions.some(
+          (item) => item.id === victimLogin.session.id
+        )
+      ).toBe(true)
+      expect(
+        sessions.body.sessions.some((item) => item.username === victim.username)
+      ).toBe(true)
+
+      const replay = await request(app)
+        .get(
+          '/api/replay?sessionId=' + encodeURIComponent(victimLogin.session.id)
+        )
+        .set(analystAuth)
+
+      expect(replay.status).toBe(200)
+      expect(replay.body.sessionId).toBe(victimLogin.session.id)
+
+      const mitre = await request(app)
+        .get(
+          '/api/mitre?sessionId=' + encodeURIComponent(victimLogin.session.id)
+        )
+        .set(analystAuth)
+
+      expect(mitre.status).toBe(200)
+      expect(mitre.body.sessionId).toBe(victimLogin.session.id)
+
+      const report = await request(app)
+        .get(
+          '/api/reports/incident?sessionId=' +
+            encodeURIComponent(victimLogin.session.id)
+        )
+        .set(analystAuth)
+
+      expect(report.status).toBe(200)
+      expect(report.body.session.id).toBe(victimLogin.session.id)
+
+      const csv = await request(app)
+        .get(
+          '/api/reports/incident.csv?sessionId=' +
+            encodeURIComponent(victimLogin.session.id)
+        )
+        .set(analystAuth)
+
+      expect(csv.status).toBe(200)
+      expect(csv.headers['content-type']).toMatch(/text\/csv/)
+    } finally {
+      db.prepare('DELETE FROM users WHERE id = ?').run(analyst.id)
+      db.prepare('DELETE FROM users WHERE id = ?').run(victim.id)
+    }
+  })
+
+  test('ADMIN can change a user role and deactivate the account', async () => {
+    const password = 'Test_' + crypto.randomBytes(10).toString('hex')
+    const admin = await createUser({
+      username: unique('jest_role_admin'),
+      password,
+      role: 'ADMIN',
+    })
+    const user = await createUser({
+      username: unique('jest_role_user'),
+      password,
+      role: 'USER',
+    })
+
+    try {
+      const adminLogin = await login(admin.username, password)
+      const userLogin = await login(user.username, password)
+      const adminAuth = { Authorization: 'Bearer ' + adminLogin.token }
+
+      const roleChange = await request(app)
+        .patch('/api/admin/users/' + user.id + '/role')
+        .set(adminAuth)
+        .send({ role: 'ANALYST' })
+
+      expect(roleChange.status).toBe(200)
+      expect(roleChange.body.user.role).toBe('ANALYST')
+
+      const meAfterRoleChange = await request(app)
+        .get('/api/auth/me')
+        .set('Authorization', 'Bearer ' + userLogin.token)
+
+      expect(meAfterRoleChange.status).toBe(200)
+      expect(meAfterRoleChange.body.user.role).toBe('ANALYST')
+
+      const disabled = await request(app)
+        .patch('/api/admin/users/' + user.id + '/status')
+        .set(adminAuth)
+        .send({ isActive: false })
+
+      expect(disabled.status).toBe(200)
+
+      const rejected = await request(app)
+        .get('/api/auth/me')
+        .set('Authorization', 'Bearer ' + userLogin.token)
+
+      expect(rejected.status).toBe(401)
+      expect(rejected.body.message).toMatch(/inactive/i)
+    } finally {
+      db.prepare('DELETE FROM users WHERE id = ?').run(admin.id)
       db.prepare('DELETE FROM users WHERE id = ?').run(user.id)
     }
   })
@@ -133,15 +544,15 @@ describe('DecoyDesk API', () => {
       )
       expect(triggeredStep).toBeTruthy()
       expect(triggeredStep.riskUpdates[0].level).toBe('HIGH')
-      expect(triggeredStep.policyChanges[0].decision.targetMode).toBe('DECEPTION')
+      expect(triggeredStep.policyChanges[0].decision.targetMode).toBe(
+        'DECEPTION'
+      )
 
       const dashboard = await request(app).get('/api/dashboard').set(auth)
       expect(dashboard.body.session.risk_level).toBe('HIGH')
       expect(dashboard.body.session.mode).toBe('DECEPTION')
 
-      const replay = await request(app)
-        .get('/api/replay')
-        .set(auth)
+      const replay = await request(app).get('/api/replay').set(auth)
       expect(replay.status).toBe(200)
       expect(replay.body.timeline.length).toBeGreaterThan(0)
     } finally {
@@ -149,7 +560,6 @@ describe('DecoyDesk API', () => {
     }
   })
 })
-
 
 afterAll(() => {
   db.close()

@@ -18,21 +18,23 @@ function evaluateSensitiveBurst(sessionId, rule) {
     'CRITICAL',
   ]
 
-  const rows = db.prepare(
-    "SELECT DISTINCT e.asset_id, e.created_at, a.name, a.sensitivity, a.workspace_type FROM events e JOIN assets a ON a.id = e.asset_id WHERE e.session_id = ? AND e.event_type = 'ASSET_VIEW' AND e.created_at >= datetime('now', ?) AND a.sensitivity IN ('MEDIUM', 'HIGH', 'CRITICAL') ORDER BY e.created_at DESC"
-  ).all(sessionId, '-' + windowSeconds + ' seconds')
+  const rows = db
+    .prepare(
+      "SELECT DISTINCT e.asset_id, e.created_at, a.name, a.sensitivity, a.workspace_type FROM events e JOIN assets a ON a.id = e.asset_id WHERE e.session_id = ? AND e.event_type = 'ASSET_VIEW' AND e.created_at >= datetime('now', ?) AND a.sensitivity IN ('MEDIUM', 'HIGH', 'CRITICAL') ORDER BY e.created_at DESC"
+    )
+    .all(sessionId, '-' + windowSeconds + ' seconds')
 
   if (rows.length < threshold) return null
 
-  const eligible = rows.filter((row) =>
-    sensitivities.includes(row.sensitivity)
-  )
+  const eligible = rows.filter((row) => sensitivities.includes(row.sensitivity))
 
   if (eligible.length < threshold) return null
 
-  const recent = db.prepare(
-    "SELECT id FROM detections WHERE session_id = ? AND rule_id = ? AND created_at >= datetime('now', ?) LIMIT 1"
-  ).get(sessionId, rule.id, '-' + windowSeconds + ' seconds')
+  const recent = db
+    .prepare(
+      "SELECT id FROM detections WHERE session_id = ? AND rule_id = ? AND created_at >= datetime('now', ?) LIMIT 1"
+    )
+    .get(sessionId, rule.id, '-' + windowSeconds + ' seconds')
 
   if (recent) return null
 
@@ -49,31 +51,39 @@ function evaluateSensitiveBurst(sessionId, rule) {
     })),
   }
 
-  const result = db.prepare(
-    'INSERT INTO detections (session_id, rule_id, rule_name, evidence_json, risk_impact) VALUES (?, ?, ?, ?, ?)'
-  ).run(
-    sessionId,
-    rule.id,
-    rule.name,
-    JSON.stringify(evidence),
-    rule.risk_impact
-  )
+  const result = db
+    .prepare(
+      'INSERT INTO detections (session_id, rule_id, rule_name, evidence_json, risk_impact) VALUES (?, ?, ?, ?, ?)'
+    )
+    .run(
+      sessionId,
+      rule.id,
+      rule.name,
+      JSON.stringify(evidence),
+      rule.risk_impact
+    )
 
-  return db.prepare(
-    'SELECT id, session_id, rule_id, rule_name, evidence_json, risk_impact, created_at FROM detections WHERE id = ?'
-  ).get(result.lastInsertRowid)
+  return db
+    .prepare(
+      'SELECT id, session_id, rule_id, rule_name, evidence_json, risk_impact, created_at FROM detections WHERE id = ?'
+    )
+    .get(result.lastInsertRowid)
 }
 
 function evaluateDecoyInteraction(sessionId, rule) {
-  const recentEvent = db.prepare(
-    "SELECT e.id, e.asset_id, e.created_at, a.name, a.sensitivity, a.workspace_type FROM events e JOIN assets a ON a.id = e.asset_id WHERE e.session_id = ? AND e.event_type = 'ASSET_VIEW' AND a.workspace_type = 'DECOY' ORDER BY e.id DESC LIMIT 1"
-  ).get(sessionId)
+  const recentEvent = db
+    .prepare(
+      "SELECT e.id, e.asset_id, e.created_at, a.name, a.sensitivity, a.workspace_type FROM events e JOIN assets a ON a.id = e.asset_id WHERE e.session_id = ? AND e.event_type = 'ASSET_VIEW' AND a.workspace_type = 'DECOY' ORDER BY e.id DESC LIMIT 1"
+    )
+    .get(sessionId)
 
   if (!recentEvent) return null
 
-  const existing = db.prepare(
-    "SELECT id FROM detections WHERE session_id = ? AND rule_id = ? AND created_at >= datetime('now', '-30 seconds') LIMIT 1"
-  ).get(sessionId, rule.id)
+  const existing = db
+    .prepare(
+      "SELECT id FROM detections WHERE session_id = ? AND rule_id = ? AND created_at >= datetime('now', '-30 seconds') LIMIT 1"
+    )
+    .get(sessionId, rule.id)
 
   if (existing) return null
 
@@ -85,19 +95,23 @@ function evaluateDecoyInteraction(sessionId, rule) {
     observedAt: recentEvent.created_at,
   }
 
-  const result = db.prepare(
-    'INSERT INTO detections (session_id, rule_id, rule_name, evidence_json, risk_impact) VALUES (?, ?, ?, ?, ?)'
-  ).run(
-    sessionId,
-    rule.id,
-    rule.name,
-    JSON.stringify(evidence),
-    rule.risk_impact
-  )
+  const result = db
+    .prepare(
+      'INSERT INTO detections (session_id, rule_id, rule_name, evidence_json, risk_impact) VALUES (?, ?, ?, ?, ?)'
+    )
+    .run(
+      sessionId,
+      rule.id,
+      rule.name,
+      JSON.stringify(evidence),
+      rule.risk_impact
+    )
 
-  return db.prepare(
-    'SELECT id, session_id, rule_id, rule_name, evidence_json, risk_impact, created_at FROM detections WHERE id = ?'
-  ).get(result.lastInsertRowid)
+  return db
+    .prepare(
+      'SELECT id, session_id, rule_id, rule_name, evidence_json, risk_impact, created_at FROM detections WHERE id = ?'
+    )
+    .get(result.lastInsertRowid)
 }
 
 function evaluateCountEvents(sessionId, rule) {
@@ -106,30 +120,36 @@ function evaluateCountEvents(sessionId, rule) {
   const threshold = Number(config.threshold) || 1
   const windowSeconds = Number(config.windowSeconds) || 60
   const workspaceType = config.workspaceType || null
+  const action = config.action || config.matchingAction || null
+  const sensitivities = Array.isArray(config.sensitivities)
+    ? config.sensitivities
+    : null
 
   if (!eventType) return null
 
-  const rows = db.prepare(
-    "SELECT e.id, e.asset_id, e.created_at, e.action, e.source, a.name, a.sensitivity, a.workspace_type FROM events e LEFT JOIN assets a ON a.id = e.asset_id WHERE e.session_id = ? AND e.event_type = ? AND e.created_at >= datetime('now', ?) ORDER BY e.id DESC"
-  ).all(
-    sessionId,
-    eventType,
-    '-' + windowSeconds + ' seconds'
-  )
+  const rows = db
+    .prepare(
+      "SELECT e.id, e.asset_id, e.created_at, e.action, e.source, a.name, a.sensitivity, a.workspace_type FROM events e LEFT JOIN assets a ON a.id = e.asset_id WHERE e.session_id = ? AND e.event_type = ? AND e.created_at >= datetime('now', ?) ORDER BY e.id DESC"
+    )
+    .all(sessionId, eventType, '-' + windowSeconds + ' seconds')
 
-  const matching = workspaceType
-    ? rows.filter((row) => row.workspace_type === workspaceType)
-    : rows
+  const matching = rows.filter((row) => {
+    const matchesWorkspace =
+      !workspaceType || row.workspace_type === workspaceType
+    const matchesAction = !action || row.action === action
+    const matchesSensitivity =
+      !sensitivities || sensitivities.includes(row.sensitivity)
+    return matchesWorkspace && matchesAction && matchesSensitivity
+  })
 
   if (matching.length < threshold) return null
 
-  const existing = db.prepare(
-    "SELECT id FROM detections WHERE session_id = ? AND rule_id = ? AND created_at >= datetime('now', ?) LIMIT 1"
-  ).get(
-    sessionId,
-    rule.id,
-    '-' + windowSeconds + ' seconds'
-  )
+  // Prevent the same rule from firing repeatedly for the same short-lived pattern.
+  const existing = db
+    .prepare(
+      "SELECT id FROM detections WHERE session_id = ? AND rule_id = ? AND created_at >= datetime('now', ?) LIMIT 1"
+    )
+    .get(sessionId, rule.id, '-' + windowSeconds + ' seconds')
 
   if (existing) return null
 
@@ -138,6 +158,7 @@ function evaluateCountEvents(sessionId, rule) {
     windowSeconds,
     observedCount: matching.length,
     eventType,
+    action,
     workspaceType,
     events: matching.slice(0, threshold).map((event) => ({
       eventId: event.id,
@@ -151,25 +172,31 @@ function evaluateCountEvents(sessionId, rule) {
     })),
   }
 
-  const result = db.prepare(
-    'INSERT INTO detections (session_id, rule_id, rule_name, evidence_json, risk_impact) VALUES (?, ?, ?, ?, ?)'
-  ).run(
-    sessionId,
-    rule.id,
-    rule.name,
-    JSON.stringify(evidence),
-    rule.risk_impact
-  )
+  const result = db
+    .prepare(
+      'INSERT INTO detections (session_id, rule_id, rule_name, evidence_json, risk_impact) VALUES (?, ?, ?, ?, ?)'
+    )
+    .run(
+      sessionId,
+      rule.id,
+      rule.name,
+      JSON.stringify(evidence),
+      rule.risk_impact
+    )
 
-  return db.prepare(
-    'SELECT id, session_id, rule_id, rule_name, evidence_json, risk_impact, created_at FROM detections WHERE id = ?'
-  ).get(result.lastInsertRowid)
+  return db
+    .prepare(
+      'SELECT id, session_id, rule_id, rule_name, evidence_json, risk_impact, created_at FROM detections WHERE id = ?'
+    )
+    .get(result.lastInsertRowid)
 }
 
 function evaluateSession(sessionId) {
-  const rules = db.prepare(
-    'SELECT id, name, description, config_json, risk_impact FROM detection_rules WHERE is_enabled = 1 ORDER BY id'
-  ).all()
+  const rules = db
+    .prepare(
+      'SELECT id, name, description, config_json, risk_impact FROM detection_rules WHERE is_enabled = 1 ORDER BY id'
+    )
+    .all()
 
   const detections = []
 
@@ -192,9 +219,11 @@ function evaluateSession(sessionId) {
 }
 
 function getSessionDetections(sessionId, limit = 100) {
-  return db.prepare(
-    'SELECT id, session_id, rule_id, rule_name, evidence_json, risk_impact, created_at FROM detections WHERE session_id = ? ORDER BY id DESC LIMIT ?'
-  ).all(sessionId, Math.min(Math.max(limit, 1), 500))
+  return db
+    .prepare(
+      'SELECT id, session_id, rule_id, rule_name, evidence_json, risk_impact, created_at FROM detections WHERE session_id = ? ORDER BY id DESC LIMIT ?'
+    )
+    .all(sessionId, Math.min(Math.max(limit, 1), 500))
 }
 
 module.exports = {

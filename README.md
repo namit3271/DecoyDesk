@@ -56,6 +56,19 @@ npm run electron
 
 ## Quality gates
 
+Master competition/release verification:
+
+```powershell
+Set-Location D:\DecoyDesk
+node tools/decoydesk-acceptance.js
+```
+
+Expected final result:
+
+```text
+ACCEPTANCE_GATE=PASS
+```
+
 Backend tests:
 
 ```powershell

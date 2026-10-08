@@ -4,8 +4,10 @@ function seedDetectionRules() {
   const rules = [
     {
       name: 'SENSITIVE_ASSET_BURST',
-      description: 'Detects five or more sensitive assets viewed within a short time window.',
+      description:
+        'Detects five or more sensitive assets viewed within a short time window.',
       config: {
+        mode: 'SPECIAL',
         eventType: 'ASSET_VIEW',
         minimumSensitivity: ['MEDIUM', 'HIGH', 'CRITICAL'],
         threshold: 5,
@@ -15,17 +17,84 @@ function seedDetectionRules() {
     },
     {
       name: 'DECOY_ASSET_INTERACTION',
-      description: 'Detects interaction with an asset that belongs to the deception workspace.',
+      description:
+        'Detects interaction with an asset that belongs to the deception workspace.',
       config: {
+        mode: 'SPECIAL',
         eventType: 'ASSET_VIEW',
         workspaceType: 'DECOY',
+        threshold: 1,
+        windowSeconds: 30,
       },
       riskImpact: 35,
+    },
+    {
+      name: 'CREDENTIAL_ACCESS_BURST',
+      description:
+        'Detects repeated simulated attempts to access credential material.',
+      config: {
+        mode: 'COUNT_EVENTS',
+        eventType: 'USER_ACTION',
+        action: 'SIMULATED_CREDENTIAL_ACCESS',
+        threshold: 2,
+        windowSeconds: 60,
+      },
+      riskImpact: 25,
+    },
+    {
+      name: 'PRIVILEGE_ABUSE_ATTEMPT',
+      description:
+        'Detects repeated simulated privileged-action attempts without changing real privileges.',
+      config: {
+        mode: 'COUNT_EVENTS',
+        eventType: 'USER_ACTION',
+        action: 'SIMULATED_PRIVILEGE_ACTION',
+        threshold: 2,
+        windowSeconds: 60,
+      },
+      riskImpact: 30,
+    },
+    {
+      name: 'RAPID_ASSET_SEARCH',
+      description: 'Detects repeated asset searches over a short time window.',
+      config: {
+        mode: 'COUNT_EVENTS',
+        eventType: 'ASSET_SEARCH',
+        action: 'SEARCH_ASSETS',
+        threshold: 4,
+        windowSeconds: 30,
+      },
+      riskImpact: 15,
+    },
+    {
+      name: 'SENSITIVE_ASSET_DOWNLOAD',
+      description:
+        'Detects download activity against high-value synthetic assets.',
+      config: {
+        mode: 'COUNT_EVENTS',
+        eventType: 'ASSET_DOWNLOAD',
+        sensitivities: ['HIGH', 'CRITICAL'],
+        threshold: 1,
+        windowSeconds: 60,
+      },
+      riskImpact: 25,
+    },
+    {
+      name: 'DECOY_PORTAL_INTERACTION',
+      description: 'Detects interaction with the synthetic deception portal.',
+      config: {
+        mode: 'COUNT_EVENTS',
+        eventType: 'USER_ACTION',
+        action: 'DECOY_PORTAL_INTERACTION',
+        threshold: 1,
+        windowSeconds: 60,
+      },
+      riskImpact: 20,
     },
   ]
 
   const insert = db.prepare(
-    'INSERT INTO detection_rules (name, description, config_json, risk_impact) VALUES (?, ?, ?, ?) ON CONFLICT(name) DO UPDATE SET description = excluded.description, config_json = excluded.config_json, risk_impact = excluded.risk_impact'
+    'INSERT INTO detection_rules (name, description, config_json, risk_impact) VALUES (?, ?, ?, ?) ON CONFLICT(name) DO UPDATE SET description = excluded.description, config_json = excluded.config_json, risk_impact = excluded.risk_impact, is_enabled = 1'
   )
 
   const seed = db.transaction(() => {

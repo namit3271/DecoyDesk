@@ -47,7 +47,7 @@ async function main() {
 
       if (response.status !== 201) throw new Error('EVENT_HTTP_' + response.status)
       const data = await response.json()
-      if (data.event?.detections?.length) triggered = true
+      if (data.pipeline?.detections?.length) triggered = true
     }
 
     if (!triggered) throw new Error('DETECTION_NOT_TRIGGERED')

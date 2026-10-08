@@ -35,6 +35,7 @@ function recordEvent({
     JSON.stringify(details)
   )
 
+  // One event can trigger the full defensive loop: detection -> risk -> policy -> alert.
   const { evaluateSession } = require('./detectionService')
   const detections = evaluateSession(sessionId)
   const { applyDetectionRisk } = require('./riskService')
@@ -43,9 +44,7 @@ function recordEvent({
   )
 
   const { applyPolicy } = require('./policyService')
-  const policyChanges = detections.length
-    ? [applyPolicy(sessionId)]
-    : []
+  const policyChanges = detections.length ? [applyPolicy(sessionId)] : []
 
   const { createDetectionAlert } = require('./alertService')
   const alerts = detections.map((detection, index) =>
@@ -56,9 +55,11 @@ function recordEvent({
     "UPDATE sessions SET last_activity_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'ACTIVE'"
   ).run(sessionId)
 
-  const event = db.prepare(
-    'SELECT id, session_id, event_type, action, asset_id, source, risk_impact, details_json, created_at FROM events WHERE id = ?'
-  ).get(result.lastInsertRowid)
+  const event = db
+    .prepare(
+      'SELECT id, session_id, event_type, action, asset_id, source, risk_impact, details_json, created_at FROM events WHERE id = ?'
+    )
+    .get(result.lastInsertRowid)
 
   return {
     event,
@@ -70,9 +71,11 @@ function recordEvent({
 }
 
 function getSessionEvents(sessionId, limit = 100) {
-  return db.prepare(
-    'SELECT id, session_id, event_type, action, asset_id, source, risk_impact, details_json, created_at FROM events WHERE session_id = ? ORDER BY id DESC LIMIT ?'
-  ).all(sessionId, Math.min(Math.max(limit, 1), 500))
+  return db
+    .prepare(
+      'SELECT id, session_id, event_type, action, asset_id, source, risk_impact, details_json, created_at FROM events WHERE session_id = ? ORDER BY id DESC LIMIT ?'
+    )
+    .all(sessionId, Math.min(Math.max(limit, 1), 500))
 }
 
 module.exports = {

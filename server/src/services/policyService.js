@@ -7,13 +7,17 @@ const LEVEL_ORDER = {
   CRITICAL: 3,
 }
 
+// Policy decides the response mode; it does not change the user's role.
 function evaluatePolicy(session) {
-  const policies = db.prepare(
-    'SELECT id, name, min_risk_level, target_mode, priority, description FROM policies WHERE is_enabled = 1 ORDER BY priority DESC'
-  ).all()
+  const policies = db
+    .prepare(
+      'SELECT id, name, min_risk_level, target_mode, priority, description FROM policies WHERE is_enabled = 1 ORDER BY priority DESC'
+    )
+    .all()
 
   const applicable = policies.find(
-    (policy) => LEVEL_ORDER[session.risk_level] >= LEVEL_ORDER[policy.min_risk_level]
+    (policy) =>
+      LEVEL_ORDER[session.risk_level] >= LEVEL_ORDER[policy.min_risk_level]
   )
 
   if (!applicable) {
@@ -32,9 +36,11 @@ function evaluatePolicy(session) {
 }
 
 function evaluateSessionPolicy(sessionId) {
-  const session = db.prepare(
-    'SELECT id, role, risk_score, risk_level, mode, status FROM sessions WHERE id = ?'
-  ).get(sessionId)
+  const session = db
+    .prepare(
+      'SELECT id, role, risk_score, risk_level, mode, status FROM sessions WHERE id = ?'
+    )
+    .get(sessionId)
 
   if (!session) return null
 
@@ -60,7 +66,7 @@ function applyPolicy(sessionId) {
   }
 
   db.prepare(
-    'UPDATE sessions SET mode = ?, last_activity_at = CURRENT_TIMESTAMP WHERE id = ? AND status = \'ACTIVE\''
+    "UPDATE sessions SET mode = ?, last_activity_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'ACTIVE'"
   ).run(targetMode, sessionId)
 
   db.prepare(

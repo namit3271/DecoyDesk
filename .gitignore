@@ -1,6 +1,12 @@
 node_modules/
 .env
 logs/
+tools/e2e-artifacts/
+tools/.e2e-user-data/
 database/*.db
 database/*.db-shm
 database/*.db-wal
+
+# Electron end-to-end test profile
+tools/.e2e-user-data/
+tools/e2e-artifacts/

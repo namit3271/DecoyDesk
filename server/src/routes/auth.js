@@ -18,7 +18,9 @@ const authLimiter = rateLimit({
   limit: process.env.NODE_ENV === 'test' ? 100 : 20,
   standardHeaders: 'draft-7',
   legacyHeaders: false,
-  message: { message: 'Too many authentication attempts. Please try again later.' },
+  message: {
+    message: 'Too many authentication attempts. Please try again later.',
+  },
 })
 
 router.post('/register', authLimiter, async (req, res) => {
@@ -71,9 +73,11 @@ router.post('/login', authLimiter, async (req, res) => {
 
     const session = createSession(user, req)
     const token = createToken(user, session)
-    const initialRisk = db.prepare(
-      'SELECT reasons_json FROM risk_assessments WHERE session_id = ? AND stage = \'INITIAL\' ORDER BY created_at DESC LIMIT 1'
-    ).get(session.id)
+    const initialRisk = db
+      .prepare(
+        "SELECT reasons_json FROM risk_assessments WHERE session_id = ? AND stage = 'INITIAL' ORDER BY created_at DESC LIMIT 1"
+      )
+      .get(session.id)
 
     db.prepare(
       'INSERT INTO audit_logs (user_id, session_id, action, target_type, target_id) VALUES (?, ?, ?, ?, ?)'
@@ -103,9 +107,11 @@ router.post('/login', authLimiter, async (req, res) => {
 })
 
 router.get('/me', authenticateToken, (req, res) => {
-  const result = db.prepare(
-    'SELECT u.id, u.username, u.role, u.is_active, s.id AS session_id, s.risk_score, s.risk_level, s.mode, s.status FROM users u JOIN sessions s ON s.user_id = u.id WHERE u.id = ? AND s.id = ?'
-  ).get(req.auth.userId, req.auth.sessionId)
+  const result = db
+    .prepare(
+      'SELECT u.id, u.username, u.role, u.is_active, s.id AS session_id, s.risk_score, s.risk_level, s.mode, s.status FROM users u JOIN sessions s ON s.user_id = u.id WHERE u.id = ? AND s.id = ?'
+    )
+    .get(req.auth.userId, req.auth.sessionId)
 
   if (!result) {
     return res.status(404).json({ message: 'Authenticated session not found' })
@@ -129,21 +135,25 @@ router.get('/me', authenticateToken, (req, res) => {
 })
 
 router.get('/sessions', authenticateToken, (req, res) => {
-  const sessions = db.prepare(
-    'SELECT id, role, risk_score, risk_level, mode, status, started_at, ended_at, last_activity_at FROM sessions WHERE user_id = ? ORDER BY started_at DESC'
-  ).all(req.auth.userId)
+  const sessions = db
+    .prepare(
+      'SELECT id, role, risk_score, risk_level, mode, status, started_at, ended_at, last_activity_at FROM sessions WHERE user_id = ? ORDER BY started_at DESC'
+    )
+    .all(req.auth.userId)
 
   return res.json({ sessions })
 })
 
 router.post('/heartbeat', authenticateToken, (req, res) => {
   db.prepare(
-    'UPDATE sessions SET last_activity_at = CURRENT_TIMESTAMP WHERE id = ? AND status = \'ACTIVE\''
+    "UPDATE sessions SET last_activity_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'ACTIVE'"
   ).run(req.auth.sessionId)
 
-  const session = db.prepare(
-    'SELECT id, risk_score, risk_level, mode, status, started_at, last_activity_at FROM sessions WHERE id = ?'
-  ).get(req.auth.sessionId)
+  const session = db
+    .prepare(
+      'SELECT id, risk_score, risk_level, mode, status, started_at, last_activity_at FROM sessions WHERE id = ?'
+    )
+    .get(req.auth.sessionId)
 
   return res.json({ session })
 })

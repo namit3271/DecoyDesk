@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import api from '../services/api'
 
-function MitrePanel({ sessionId }) {
+function MitrePanel({ sessionId, ownSessionId }) {
   const [mappings, setMappings] = useState([])
   const [loading, setLoading] = useState(true)
   const [message, setMessage] = useState('')
@@ -11,7 +11,11 @@ function MitrePanel({ sessionId }) {
     setMessage('')
 
     try {
-      const response = await api.get('/api/mitre')
+      const query =
+        sessionId && sessionId !== ownSessionId
+          ? '?sessionId=' + encodeURIComponent(sessionId)
+          : ''
+      const response = await api.get('/api/mitre' + query)
       setMappings(response.data.mappings)
     } catch (error) {
       setMessage(
@@ -20,7 +24,7 @@ function MitrePanel({ sessionId }) {
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [ownSessionId, sessionId])
 
   useEffect(() => {
     if (!sessionId) return
@@ -58,9 +62,7 @@ function MitrePanel({ sessionId }) {
         </button>
       </div>
 
-      {message && (
-        <p className="mt-5 text-sm text-red-400">{message}</p>
-      )}
+      {message && <p className="mt-5 text-sm text-red-400">{message}</p>}
 
       {loading ? (
         <p className="mt-8 text-sm text-slate-500">
@@ -97,9 +99,7 @@ function MitrePanel({ sessionId }) {
                 {mapping.tactic}
               </p>
 
-              <p className="mt-3 text-sm text-slate-300">
-                {mapping.behavior}
-              </p>
+              <p className="mt-3 text-sm text-slate-300">{mapping.behavior}</p>
 
               <div className="mt-4 rounded-lg border border-slate-800 bg-slate-900 p-3">
                 <p className="text-xs text-slate-500">Trigger</p>
