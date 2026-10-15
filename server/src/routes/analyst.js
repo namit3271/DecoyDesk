@@ -13,7 +13,7 @@ const router = express.Router()
 router.get(
   '/alerts',
   authenticateToken,
-  authorizeRoles('ADMIN', 'ANALYST'),
+  authorizeRoles('ADMIN'),
   (req, res) => {
     const status =
       typeof req.query.status === 'string'
@@ -33,7 +33,7 @@ router.get(
 router.post(
   '/alerts/:alertId/acknowledge',
   authenticateToken,
-  authorizeRoles('ADMIN', 'ANALYST'),
+  authorizeRoles('ADMIN'),
   (req, res) => {
     const alertId = Number(req.params.alertId)
 
@@ -71,7 +71,7 @@ router.post(
 router.post(
   '/sessions/:sessionId/terminate',
   authenticateToken,
-  authorizeRoles('ADMIN', 'ANALYST'),
+  authorizeRoles('ADMIN'),
   (req, res) => {
     const targetSessionId =
       typeof req.params.sessionId === 'string'
@@ -109,7 +109,7 @@ router.post(
 router.get(
   '/sessions',
   authenticateToken,
-  authorizeRoles('ADMIN', 'ANALYST'),
+  authorizeRoles('ADMIN'),
   (req, res) => {
     const sessions = db
       .prepare(

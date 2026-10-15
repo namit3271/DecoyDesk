@@ -4,7 +4,18 @@ const jwt = require('jsonwebtoken')
 const db = require('../db/init')
 const { jwtSecret, jwtExpiresIn } = require('../config')
 const { assessInitialRisk } = require('./riskService')
+const { evaluatePolicy } = require('./policyService')
 const { applyPolicy } = require('./policyService')
+
+// Use a process-local dummy hash for unknown/inactive users so credential
+// failures still pay a bcrypt comparison cost and reveal less via timing.
+let dummyPasswordHashPromise
+function getDummyPasswordHash() {
+  if (!dummyPasswordHashPromise) {
+    dummyPasswordHashPromise = bcrypt.hash(crypto.randomBytes(32).toString('hex'), 12)
+  }
+  return dummyPasswordHashPromise
+}
 
 async function createUser({ username, password, role = 'USER' }) {
   const passwordHash = await bcrypt.hash(password, 12)
@@ -29,14 +40,19 @@ async function authenticateUser(username, password) {
     )
     .get(username.trim())
 
-  if (!user || user.is_active !== 1) return null
-
-  const matches = await bcrypt.compare(password, user.password_hash)
-  return matches ? user : null
+  const passwordHash = user?.password_hash || await getDummyPasswordHash()
+  const matches = await bcrypt.compare(password, passwordHash)
+  if (!user || user.is_active !== 1 || !matches) return null
+  return user
 }
 
 function createSession(user, request) {
   const riskAssessment = assessInitialRisk(request, user.username)
+  const initialPolicy = evaluatePolicy({
+    risk_level: riskAssessment.level,
+    mode: 'NORMAL',
+  })
+  const initialMode = initialPolicy.targetMode || 'NORMAL'
   const sessionId = crypto.randomUUID()
 
   const createSessionTransaction = db.transaction(() => {
@@ -48,7 +64,7 @@ function createSession(user, request) {
       user.role,
       riskAssessment.score,
       riskAssessment.level,
-      'NORMAL',
+      initialMode,
       request.ip,
       request.get('user-agent') || null
     )
@@ -70,7 +86,13 @@ function createSession(user, request) {
       'INITIAL_RISK_ASSESSMENT',
       'SESSION',
       sessionId,
-      JSON.stringify(riskAssessment)
+      JSON.stringify({
+        ...riskAssessment,
+        policy: {
+          name: initialPolicy.policy?.name || null,
+          mode: initialMode,
+        },
+      })
     )
   })
 
@@ -94,7 +116,12 @@ function createToken(user, session) {
       sessionId: session.id,
     },
     jwtSecret,
-    { expiresIn: jwtExpiresIn }
+    {
+      algorithm: 'HS256',
+      issuer: 'decoydesk-api',
+      audience: 'decoydesk-desktop',
+      expiresIn: jwtExpiresIn,
+    }
   )
 }
 

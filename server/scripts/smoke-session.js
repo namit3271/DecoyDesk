@@ -26,7 +26,7 @@ async function main() {
     user = await createUser({
       username: 'session_' + suffix,
       password,
-      role: 'USER',
+      role: 'ADMIN',
     })
 
     const first = await login(baseUrl, user.username, password)

@@ -135,3 +135,601 @@ code {
   padding: 4px 8px;
   background: var(--code-bg);
 }
+
+
+/* User workspace theme fixes: ensure headings override global heading colors. */
+#root .user-workspace-root[data-theme='light'] h1,
+#root .user-workspace-root[data-theme='light'] h2,
+#root .user-workspace-root[data-theme='light'] h3,
+#root .user-workspace-root[data-theme='light'] h4 {
+  color: #000000 !important;
+}
+
+#root .user-workspace-root[data-theme='dark'] h1,
+#root .user-workspace-root[data-theme='dark'] h2,
+#root .user-workspace-root[data-theme='dark'] h3,
+#root .user-workspace-root[data-theme='dark'] h4 {
+  color: #f1f5f9 !important;
+}
+
+
+/* Admin console theme: high-contrast light palette; dark mode remains unchanged. */
+[data-admin-theme="light"] {
+  color-scheme: light;
+  background: #f3f6fb !important;
+  color: #172033 !important;
+}
+[data-admin-theme="dark"] {
+  color-scheme: dark;
+}
+
+/* Replace dark/tinted panels with solid readable surfaces. */
+[data-admin-theme="light"] [class*="bg-[#050816]"],
+[data-admin-theme="light"] [class*="radial-gradient"],
+[data-admin-theme="light"] [class*="bg-slate-950"] {
+  background: #ffffff !important;
+  background-image: none !important;
+}
+[data-admin-theme="light"] [class*="bg-slate-900"] {
+  background-color: #f8fafc !important;
+}
+[data-admin-theme="light"] [class*="bg-slate-800"] {
+  background-color: #e2e8f0 !important;
+}
+[data-admin-theme="light"] [class*="bg-slate-700"] {
+  background-color: #e2e8f0 !important;
+}
+[data-admin-theme="light"] [class*="border-slate-950"],
+[data-admin-theme="light"] [class*="border-slate-900"],
+[data-admin-theme="light"] [class*="border-slate-800"],
+[data-admin-theme="light"] [class*="border-slate-700"],
+[data-admin-theme="light"] [class*="border-slate-600"] {
+  border-color: #cbd5e1 !important;
+}
+
+/* Make neutral text and inherited text colors readable on white surfaces. */
+[data-admin-theme="light"] [class*="text-white"],
+[data-admin-theme="light"] [class*="text-slate-100"],
+[data-admin-theme="light"] [class*="text-slate-200"],
+[data-admin-theme="light"] [class*="text-slate-300"] {
+  color: #172033 !important;
+}
+[data-admin-theme="light"] [class*="text-slate-400"],
+[data-admin-theme="light"] [class*="text-slate-500"] {
+  color: #475569 !important;
+}
+[data-admin-theme="light"] [class*="text-slate-600"],
+[data-admin-theme="light"] [class*="text-slate-700"] {
+  color: #526176 !important;
+}
+[data-admin-theme="light"] h1,
+[data-admin-theme="light"] h2,
+[data-admin-theme="light"] h3,
+[data-admin-theme="light"] h4,
+[data-admin-theme="light"] .admin-section-title {
+  color: #0f172a !important;
+  -webkit-text-fill-color: #0f172a !important;
+  text-shadow: none !important;
+}
+[data-admin-theme="light"] p,
+[data-admin-theme="light"] label {
+  text-shadow: none !important;
+}
+
+/* Pastel metric cards were too transparent in light mode. Use solid backgrounds
+   and dark text for each semantic color so labels/numbers remain legible. */
+[data-admin-theme="light"] [class*="bg-cyan-950"] {
+  background-color: #e0f2fe !important;
+}
+[data-admin-theme="light"] [class*="bg-emerald-950"] {
+  background-color: #dcfce7 !important;
+}
+[data-admin-theme="light"] [class*="bg-green-950"] {
+  background-color: #dcfce7 !important;
+}
+[data-admin-theme="light"] [class*="bg-amber-950"] {
+  background-color: #fef3c7 !important;
+}
+[data-admin-theme="light"] [class*="bg-orange-950"] {
+  background-color: #ffedd5 !important;
+}
+[data-admin-theme="light"] [class*="bg-red-950"] {
+  background-color: #fee2e2 !important;
+}
+[data-admin-theme="light"] [class*="bg-purple-950"] {
+  background-color: #f3e8ff !important;
+}
+[data-admin-theme="light"] [class*="bg-fuchsia-950"] {
+  background-color: #fae8ff !important;
+}
+[data-admin-theme="light"] [class*="text-cyan-200"],
+[data-admin-theme="light"] [class*="text-cyan-300"],
+[data-admin-theme="light"] [class*="text-cyan-400"] {
+  color: #075985 !important;
+}
+[data-admin-theme="light"] [class*="text-emerald-200"],
+[data-admin-theme="light"] [class*="text-emerald-300"],
+[data-admin-theme="light"] [class*="text-emerald-400"],
+[data-admin-theme="light"] [class*="text-green-200"],
+[data-admin-theme="light"] [class*="text-green-300"] {
+  color: #166534 !important;
+}
+[data-admin-theme="light"] [class*="text-amber-200"],
+[data-admin-theme="light"] [class*="text-amber-300"],
+[data-admin-theme="light"] [class*="text-amber-400"],
+[data-admin-theme="light"] [class*="text-orange-200"],
+[data-admin-theme="light"] [class*="text-orange-300"],
+[data-admin-theme="light"] [class*="text-orange-400"] {
+  color: #9a3412 !important;
+}
+[data-admin-theme="light"] [class*="text-red-200"],
+[data-admin-theme="light"] [class*="text-red-300"],
+[data-admin-theme="light"] [class*="text-red-400"] {
+  color: #b91c1c !important;
+}
+[data-admin-theme="light"] [class*="text-purple-200"],
+[data-admin-theme="light"] [class*="text-purple-300"],
+[data-admin-theme="light"] [class*="text-purple-400"],
+[data-admin-theme="light"] [class*="text-fuchsia-200"],
+[data-admin-theme="light"] [class*="text-fuchsia-300"] {
+  color: #7e22ce !important;
+}
+
+/* Inputs and selects need explicit contrast, including disabled controls. */
+[data-admin-theme="light"] input,
+[data-admin-theme="light"] textarea,
+[data-admin-theme="light"] select {
+  background-color: #ffffff !important;
+  color: #172033 !important;
+  border-color: #cbd5e1 !important;
+}
+[data-admin-theme="light"] input::placeholder,
+[data-admin-theme="light"] textarea::placeholder {
+  color: #64748b !important;
+  opacity: 1 !important;
+}
+[data-admin-theme="light"] input:disabled,
+[data-admin-theme="light"] textarea:disabled,
+[data-admin-theme="light"] select:disabled {
+  background-color: #e2e8f0 !important;
+  color: #475569 !important;
+}
+[data-admin-theme="light"] option {
+  color: #172033 !important;
+  background-color: #ffffff !important;
+}
+
+/* Buttons maintain contrast in both light and dark states. */
+[data-admin-theme="light"] button[class*="border-slate"] {
+  border-color: #cbd5e1 !important;
+}
+[data-admin-theme="light"] button[class*="text-slate"] {
+  color: #334155 !important;
+}
+[data-admin-theme="light"] button[class*="bg-cyan-600"],
+[data-admin-theme="light"] button[class*="bg-orange-500"],
+[data-admin-theme="light"] button[class*="bg-orange-600"] {
+  color: #ffffff !important;
+}
+
+/* Charts inherit the light surface; tick/grid colors are already chosen for light. */
+[data-admin-theme="light"] canvas {
+  color-scheme: light;
+}
+
+
+/* --------------------------------------------------------------------------
+   DecoyDesk product identity: a restrained industrial SOC palette.
+   Warm paper, pine-black surfaces and signal-copper accents replace the
+   generic cyan/purple gradient-card look while preserving readable contrast.
+   -------------------------------------------------------------------------- */
+:root {
+  --dd-paper: #f2f0e7;
+  --dd-paper-raised: #fffef9;
+  --dd-ink: #20281f;
+  --dd-pine: #1d2a21;
+  --dd-pine-raised: #273329;
+  --dd-line: #d9d7ca;
+  --dd-muted: #687161;
+  --dd-copper: #d36d43;
+  --dd-copper-dark: #9f4828;
+  --dd-lime: #d9e4a2;
+}
+
+body {
+  background: var(--dd-paper);
+  color: var(--dd-ink);
+  font-family: Inter, "Aptos", "Segoe UI", system-ui, sans-serif;
+  letter-spacing: 0;
+}
+
+button,
+input,
+textarea,
+select {
+  font-family: inherit;
+}
+
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 3px solid rgba(211, 109, 67, 0.55);
+  outline-offset: 2px;
+}
+
+/* Sign-in: editorial split panel, real hierarchy, no neon gradient backdrop. */
+.login-screen {
+  position: relative;
+  isolation: isolate;
+  background: #e8e6dc;
+  color: var(--dd-ink);
+}
+.login-grid-overlay {
+  z-index: -1;
+  pointer-events: none;
+  opacity: 0.25;
+  background-image:
+    linear-gradient(rgba(29, 42, 33, 0.08) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(29, 42, 33, 0.08) 1px, transparent 1px);
+  background-size: 28px 28px;
+  mask-image: linear-gradient(135deg, black, transparent 75%);
+}
+.login-card {
+  border-color: #cfcfc2;
+  background: var(--dd-paper-raised);
+  border-radius: 20px;
+  box-shadow: 0 28px 70px rgba(31, 39, 29, 0.16);
+}
+.login-story-panel {
+  position: relative;
+  overflow: hidden;
+  border-right-color: #445548;
+  background: var(--dd-pine);
+  color: #f1efe3;
+}
+.login-story-panel::after {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 5px;
+  background: var(--dd-copper);
+  content: "";
+}
+.login-story-panel h1 {
+  color: #f1efe3 !important;
+  font-size: clamp(2.35rem, 4vw, 3.8rem);
+  letter-spacing: -0.055em;
+  line-height: 1.05;
+}
+.login-story-panel .text-cyan-300 {
+  color: var(--dd-lime) !important;
+}
+.login-story-panel .text-slate-400 {
+  color: #c3cabc !important;
+}
+.login-story-panel .text-slate-600,
+.login-story-panel .text-slate-700 {
+  color: #9fa997 !important;
+}
+.login-form-panel {
+  background: var(--dd-paper-raised);
+  color: var(--dd-ink);
+}
+.login-form-panel h2 {
+  color: var(--dd-ink) !important;
+  letter-spacing: -0.035em;
+}
+.login-form-panel label {
+  color: #374336 !important;
+}
+.login-form-panel p.text-slate-500,
+.login-form-panel p.text-slate-600 {
+  color: #66705f !important;
+}
+.login-form-panel p.text-slate-700 {
+  color: #737a6b !important;
+}
+.login-form-panel input {
+  min-height: 46px;
+  border-color: #d0d1c4 !important;
+  border-radius: 9px !important;
+  background: #f8f7f0 !important;
+  color: #20281f !important;
+}
+.login-form-panel input::placeholder {
+  color: #838a7c !important;
+}
+.login-form-panel input:focus {
+  border-color: var(--dd-copper) !important;
+  box-shadow: 0 0 0 3px rgba(211, 109, 67, 0.13);
+}
+.login-form-panel button[type="submit"] {
+  min-height: 48px;
+  border: 1px solid #bc5c34;
+  border-radius: 9px;
+  background: var(--dd-copper) !important;
+  color: #201f18 !important;
+  letter-spacing: 0.01em;
+}
+.login-form-panel button[type="submit"]:hover:not(:disabled) {
+  background: #e17d51 !important;
+}
+.login-form-panel button[type="button"] {
+  border-radius: 9px;
+}
+.login-form-panel button[type="button"].text-xs,
+.login-form-panel button[type="button"].text-slate-500 {
+  color: #697262;
+}
+.login-form-panel .brand-mark,
+.admin-shell .brand-mark {
+  background: var(--dd-copper);
+  color: #20251c;
+}
+.admin-shell .brand-mark {
+  border-radius: 10px;
+  box-shadow: none;
+}
+.workspace-brand-mark {
+  background: var(--dd-pine);
+  color: var(--dd-lime);
+  border: 1px solid rgba(217, 228, 162, 0.18);
+  box-shadow: none;
+}
+.user-workspace-root[data-theme="dark"] .workspace-brand-mark {
+  background: #273027;
+  color: var(--dd-lime);
+}
+.login-story-panel .brand-mark,
+.login-form-panel .brand-mark {
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 10px;
+  box-shadow: none;
+}
+.login-form-panel .text-white {
+  color: var(--dd-ink) !important;
+}
+.login-story-panel .text-white {
+  color: #f1efe3 !important;
+}
+.login-form-panel [class*="border-slate-800"],
+.login-form-panel [class*="border-slate-700"] {
+  border-color: #deded2 !important;
+}
+.login-form-panel [class*="bg-slate-900"],
+.login-form-panel [class*="bg-slate-950"] {
+  background-color: #eeece2 !important;
+}
+.login-form-panel [class*="text-cyan-200"],
+.login-form-panel [class*="text-cyan-300"] {
+  color: #315e40 !important;
+}
+.login-form-panel [class*="bg-orange-950"],
+.login-form-panel [class*="bg-cyan-950"] {
+  background: #efeee4 !important;
+}
+.login-form-panel [class*="border-orange-800"],
+.login-form-panel [class*="border-cyan-900"] {
+  border-color: #d7c2b5 !important;
+}
+.login-form-panel [class*="text-orange-200"] {
+  color: #934823 !important;
+}
+.login-form-panel [class*="text-slate-400"],
+.login-form-panel [class*="text-slate-500"] {
+  color: #66705f !important;
+}
+.login-form-panel [class*="text-emerald-300"] { color: #28613d !important; }
+.login-form-panel [class*="text-red-300"] { color: #a2382d !important; }
+.login-form-panel [class*="bg-emerald-950"] { background: #e2ecd9 !important; }
+.login-form-panel [class*="bg-red-950"] { background: #f7e2dc !important; }
+.login-form-panel [class*="border-emerald-900"] { border-color: #b7d1ae !important; }
+.login-form-panel [class*="border-red-900"] { border-color: #dbb5a8 !important; }
+.login-form-panel code {
+  background: #e9e7dd !important;
+  color: #2e6440 !important;
+}
+@media (max-width: 1023px) {
+  .login-screen {
+    background: #e8e6dc;
+  }
+  .login-card {
+    max-width: 540px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* User workspace: warm document-room light mode and pine dark mode. */
+.user-workspace-root[data-theme="light"] {
+  color-scheme: light;
+  background: var(--dd-paper) !important;
+  color: var(--dd-ink);
+}
+.user-workspace-root[data-theme="light"] header {
+  background: #fbfaf4 !important;
+  border-color: #d9d7ca !important;
+}
+.user-workspace-root[data-theme="light"] header div[class*="bg-slate-900"] {
+  background: #1d2a21 !important;
+  color: #d9e4a2 !important;
+}
+.user-workspace-root[data-theme="light"] [class*="bg-white"] {
+  background-color: #fffef9 !important;
+}
+.user-workspace-root[data-theme="light"] [class*="bg-slate-50"],
+.user-workspace-root[data-theme="light"] [class*="bg-slate-100"] {
+  background-color: #f0eee4 !important;
+}
+.user-workspace-root[data-theme="light"] [class*="text-cyan-800"],
+.user-workspace-root[data-theme="light"] [class*="text-cyan-700"],
+.user-workspace-root[data-theme="light"] [class*="text-cyan-600"],
+.user-workspace-root[data-theme="light"] [class*="text-cyan-500"] {
+  color: #315e40 !important;
+}
+.user-workspace-root[data-theme="light"] [class~="bg-cyan-500"],
+.user-workspace-root[data-theme="light"] [class~="bg-cyan-600"] {
+  background-color: var(--dd-copper) !important;
+  color: #20251c !important;
+}
+.user-workspace-root[data-theme="light"] [class*="border-cyan"] {
+  border-color: #b9c7af !important;
+}
+.user-workspace-root[data-theme="light"] [class*="bg-cyan-50"],
+.user-workspace-root[data-theme="light"] [class*="bg-cyan-100"] {
+  background-color: #e5eadc !important;
+}
+.user-workspace-root[data-theme="light"] input,
+.user-workspace-root[data-theme="light"] select {
+  border-color: #c9cbbc !important;
+  background-color: #fffef9 !important;
+  color: #20281f !important;
+}
+.user-workspace-root[data-theme="dark"] {
+  color-scheme: dark;
+  background: #151a15 !important;
+  color: #e9ebdf;
+}
+.user-workspace-root[data-theme="dark"] header {
+  background: #1b211b !important;
+  border-color: #30392d !important;
+}
+.user-workspace-root[data-theme="dark"] header div[class*="bg-slate-900"] {
+  background: #273027 !important;
+  color: #d9e4a2 !important;
+}
+.user-workspace-root[data-theme="dark"] [class*="bg-slate-950"] {
+  background-color: #151a15 !important;
+}
+.user-workspace-root[data-theme="dark"] [class*="bg-slate-900"] {
+  background-color: #1b211b !important;
+}
+.user-workspace-root[data-theme="dark"] [class*="bg-slate-800"] {
+  background-color: #273027 !important;
+}
+.user-workspace-root[data-theme="dark"] [class*="text-cyan-300"],
+.user-workspace-root[data-theme="dark"] [class*="text-cyan-200"] {
+  color: #d9e4a2 !important;
+}
+.user-workspace-root[data-theme="dark"] [class~="bg-cyan-500"],
+.user-workspace-root[data-theme="dark"] [class~="bg-cyan-600"] {
+  background-color: var(--dd-copper) !important;
+  color: #20251c !important;
+}
+.user-workspace-root[data-theme="dark"] [class*="border-slate-800"],
+.user-workspace-root[data-theme="dark"] [class*="border-slate-700"] {
+  border-color: #3c4738 !important;
+}
+.user-workspace-root[data-theme="dark"] input,
+.user-workspace-root[data-theme="dark"] select {
+  background-color: #151a15 !important;
+  color: #e9ebdf !important;
+  border-color: #3c4738 !important;
+}
+
+/* Administrator SOC console: graphite/pine in dark mode; warm paper in light. */
+[data-admin-theme="dark"] {
+  color-scheme: dark;
+  background: #151a15 !important;
+  color: #e9ebdf !important;
+}
+[data-admin-theme="dark"] [class*="bg-[#050816]"] {
+  background-color: #151a15 !important;
+}
+[data-admin-theme="dark"] [class*="bg-slate-950"] {
+  background-color: #111611 !important;
+}
+[data-admin-theme="dark"] [class*="bg-slate-900"] {
+  background-color: #1b211b !important;
+}
+[data-admin-theme="dark"] [class*="bg-slate-800"] {
+  background-color: #273027 !important;
+}
+[data-admin-theme="dark"] [class*="border-slate-800"],
+[data-admin-theme="dark"] [class*="border-slate-700"] {
+  border-color: #30392d !important;
+}
+[data-admin-theme="dark"] [class*="text-slate-400"],
+[data-admin-theme="dark"] [class*="text-slate-500"],
+[data-admin-theme="dark"] [class*="text-slate-600"] {
+  color: #a9b29f !important;
+}
+[data-admin-theme="dark"] h1,
+[data-admin-theme="dark"] h2,
+[data-admin-theme="dark"] h3,
+[data-admin-theme="dark"] h4 {
+  color: #edeedf !important;
+  -webkit-text-fill-color: #edeedf !important;
+}
+[data-admin-theme="dark"] [class~="bg-cyan-500"],
+[data-admin-theme="dark"] [class~="bg-cyan-600"] {
+  background-color: var(--dd-copper) !important;
+  color: #20251c !important;
+}
+[data-admin-theme="dark"] [class*="bg-cyan-950"] {
+  background-color: #293425 !important;
+}
+[data-admin-theme="dark"] [class*="border-cyan-800"],
+[data-admin-theme="dark"] [class*="border-cyan-900"] {
+  border-color: #53663b !important;
+}
+[data-admin-theme="dark"] [class*="text-cyan-200"],
+[data-admin-theme="dark"] [class*="text-cyan-300"],
+[data-admin-theme="dark"] [class*="text-cyan-400"] {
+  color: #d9e4a2 !important;
+}
+[data-admin-theme="dark"] input,
+[data-admin-theme="dark"] textarea,
+[data-admin-theme="dark"] select {
+  background-color: #151a15 !important;
+  color: #e9ebdf !important;
+  border-color: #3c4738 !important;
+}
+[data-admin-theme="light"] {
+  color-scheme: light;
+  background: var(--dd-paper) !important;
+  color: var(--dd-ink) !important;
+}
+[data-admin-theme="light"] [class*="bg-[#050816]"],
+[data-admin-theme="light"] [class*="bg-slate-950"],
+[data-admin-theme="light"] [class*="bg-slate-900"] {
+  background-color: #fffef9 !important;
+  background-image: none !important;
+}
+[data-admin-theme="light"] [class*="bg-slate-50"],
+[data-admin-theme="light"] [class*="bg-slate-100"] {
+  background-color: #f0eee4 !important;
+}
+[data-admin-theme="light"] [class*="border-slate-800"],
+[data-admin-theme="light"] [class*="border-slate-700"],
+[data-admin-theme="light"] [class*="border-slate-300"] {
+  border-color: #d9d7ca !important;
+}
+[data-admin-theme="light"] [class*="text-slate-400"],
+[data-admin-theme="light"] [class*="text-slate-500"],
+[data-admin-theme="light"] [class*="text-slate-600"],
+[data-admin-theme="light"] [class*="text-slate-700"] {
+  color: #5c6657 !important;
+}
+[data-admin-theme="light"] [class*="text-cyan-200"],
+[data-admin-theme="light"] [class*="text-cyan-300"],
+[data-admin-theme="light"] [class*="text-cyan-400"] {
+  color: #315e40 !important;
+}
+[data-admin-theme="light"] [class*="bg-cyan-950"] {
+  background-color: #e5eadc !important;
+}
+[data-admin-theme="light"] [class*="border-cyan-800"],
+[data-admin-theme="light"] [class*="border-cyan-900"] {
+  border-color: #b9c7af !important;
+}

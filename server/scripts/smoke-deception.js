@@ -47,8 +47,19 @@ async function main() {
       headers: { authorization: 'Bearer ' + login.token },
     }).then((r) => r.json())
 
-    if (workspace.workspaceType !== 'DECOY') {
-      throw new Error('DECOY_WORKSPACE_NOT_ACTIVE')
+    if (workspace.title !== 'My Workspace') {
+      throw new Error('DECOY_USER_WORKSPACE_NOT_ACTIVE')
+    }
+
+    if (
+      workspace.assets.some(
+        (asset) =>
+          Object.prototype.hasOwnProperty.call(asset, 'sensitivity') ||
+          Object.prototype.hasOwnProperty.call(asset, 'workspace_type') ||
+          Object.prototype.hasOwnProperty.call(asset, 'data_reference')
+      )
+    ) {
+      throw new Error('DECOY_METADATA_LEAK')
     }
 
     const audit = db.prepare(

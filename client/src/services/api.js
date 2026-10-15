@@ -1,7 +1,12 @@
 import axios from 'axios'
 
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000',
+  // Development talks directly to the local API. The packaged Electron app
+  // uses same-origin /api paths, which the main-process protocol proxies only
+  // to the loopback backend.
+  baseURL: import.meta.env.DEV
+    ? import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000'
+    : '',
 })
 
 api.interceptors.request.use((config) => {

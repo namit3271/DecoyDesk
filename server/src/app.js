@@ -1,6 +1,8 @@
 const express = require('express')
+const crypto = require('crypto')
 const cors = require('cors')
 const helmet = require('helmet')
+const rateLimit = require('express-rate-limit')
 const db = require('./db/init')
 const { nodeEnv, allowedOrigins } = require('./config')
 const authRoutes = require('./routes/auth')
@@ -21,8 +23,24 @@ const mitreRoutes = require('./routes/mitre')
 
 const app = express()
 
+const apiLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: nodeEnv === 'test' ? 10000 : Math.max(30, Number(process.env.API_RATE_LIMIT_PER_MINUTE) || 300),
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { message: 'API request limit reached. Wait briefly, then retry.' },
+})
+
 app.disable('x-powered-by')
-app.use(helmet())
+app.use(helmet({ referrerPolicy: { policy: 'no-referrer' } }))
+app.use((req, res, next) => {
+  // API responses include sessions, security evidence and sometimes file bytes.
+  // Do not let an intermediary or browser cache those responses.
+  res.setHeader('Cache-Control', 'no-store, max-age=0')
+  res.setHeader('Pragma', 'no-cache')
+  res.setHeader('X-Request-Id', crypto.randomUUID())
+  next()
+})
 app.use(
   cors({
     origin(origin, callback) {
@@ -43,6 +61,9 @@ app.use(
     },
   })
 )
+// Apply a general API budget before parsing bodies; the authentication router
+// also has a tighter dedicated limiter for credential and MFA endpoints.
+app.use('/api', apiLimiter)
 app.use(express.json({ limit: '100kb' }))
 
 app.use('/api/auth', authRoutes)
@@ -69,6 +90,10 @@ app.get('/api/health', (req, res) => {
     message: 'DecoyDesk backend is running',
     database: databaseCheck.ok === 1 ? 'ok' : 'error',
   })
+})
+
+app.use('/api', (req, res) => {
+  res.status(404).json({ message: 'API endpoint not found' })
 })
 
 app.use((error, req, res, next) => {

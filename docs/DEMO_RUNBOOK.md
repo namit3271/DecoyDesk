@@ -1,90 +1,67 @@
-# DecoyDesk Judge Demo Runbook
+# DecoyDesk Demo Runbook
 
-## Recommended 4–5 minute story
+## Purpose
 
-### 1. Login
+A 4–5 minute walkthrough of the implemented defensive cyber-deception workflow. Use synthetic accounts and synthetic files only. This is a controlled educational simulation, not a production IDS/IPS or a penetration test.
 
-Log in as an ADMIN demo account and point out:
+## Before the demo
 
-- authenticated user
-- role
-- unique session ID
-- initial risk score
-- initial response mode
+1. Start the desktop application from the repository root:
+   `powershell -ExecutionPolicy Bypass -File tools\start-demo.ps1`
+2. Use the prepared demo accounts. Confirm the ADMIN authenticator/TOTP flow is enrolled and available before presenting.
+3. Keep the existing demo database. Do not run a demo-reset utility against it immediately before grading unless a separate verified backup exists and a reset is explicitly required.
+4. Keep the demo focused: one USER workspace, then ADMIN monitoring/investigation, then administration.
 
-Explain:
+## 4–5 minute walkthrough
 
-A valid password proves that the supplied credentials are valid. It does not by itself prove that the current session is legitimate.
+### 1. USER workspace — normal-looking files (about 45 seconds)
 
-### 2. Show role separation
+- Sign in with a prepared USER account.
+- Show the Personal Workspace and open a synthetic file preview.
+- Point out that the normal user view does not expose risk scores, internal NORMAL/DECOY labels, detections, or alert telemetry.
+- The public workspace presents 17 stable file entries. NORMAL and DECOY backing artifacts are paired behind those same public entries; do not describe the UI as displaying 34 files simultaneously.
 
-Open Command Center and explain that the ADMIN view contains system-wide posture and governance.
+**Say:** “The visible catalog remains stable. Policy changes which synthetic backing content the server serves for that public file ID.”
 
-For the strongest comparison, also show a USER session and an ANALYST session. Each role has a different dashboard and navigation scope.
+### 2. Controlled deception behaviour (about 45 seconds)
 
-### 3. Run the controlled attack story
+- Use a dedicated demo USER account.
+- Open the prepared sensitive synthetic resources in the runbook's demo sequence until the session enters DECEPTION mode.
+- Show that the same public file names remain visible and the user-facing response does not expose internal deception markers.
+- Do not use a personal account or real documents for this demonstration.
 
-Open Security Center and run Run full attack chain.
+**Say:** “The behaviour is simulated inside the application. Decoy resources are database-backed training artifacts; the application does not create traps in real Windows folders.”
 
-The sequence is:
+### 3. ADMIN security operations (about 60 seconds)
 
-1. Synthetic sensitive asset burst.
-2. Detection finding.
-3. Session risk increases.
-4. Policy evaluates the new risk.
-5. Session enters DECEPTION mode.
-6. Synthetic decoy interaction is recorded.
+- Sign in as ADMIN and complete the required authenticator/TOTP step.
+- Open Command Center, Session Monitor, and Security Center.
+- Explain the chain: activity → event → detection → risk update → policy decision → workspace response → alert/evidence.
+- If using **Run full attack chain**, state that it is a controlled synthetic scenario, not a real exploit.
 
-### 4. Show evidence
+### 4. Security Investigation (about 60 seconds)
 
-Open:
+- Open **Security Investigation**.
+- Show the authentication/audit timeline, source IP, outcome/action, session, related security alerts, and recent sessions.
+- Use the search/filter control to locate the demo account or a known event.
+- Explain the suspicious-login correlation rule precisely: within a 15-minute window, at least five failed login attempts from one source IP across at least three distinct usernames, followed by a successful login from that same IP, can create detection/audit evidence and an alert.
+- The view is admin-only; the backend returns 403 for USER and 401 for unauthenticated access.
 
-- Dashboard — risk timeline and security posture
-- Security Center — detections, evidence and alerts
-- Attack Replay — chronological event story
-- MITRE Mapping — educational technique mapping
-- Incident export — JSON/CSV evidence
+**Say:** “This alert indicates a suspicious pattern worth investigating; it does not prove the identity or intent of an attacker.”
 
-### 5. Explain the architecture
+### 5. Administration and wrap-up (about 45 seconds)
 
-Use this sentence:
+- Open Administration only from an eligible LOW-risk, NORMAL ADMIN session.
+- Show user, detection-rule, response-policy, synthetic-asset, and audit controls without making unnecessary changes during the presentation.
+- Mention that high-impact administrative actions are guarded by the trusted-session checks and that ADMIN authentication uses TOTP.
 
-User activity creates evidence. The Event Collector records it. The Detection Engine identifies suspicious patterns. The Risk Engine updates session risk. The Policy Engine decides the response mode. The workspace changes without changing the user's role.
+## Architecture sentence to memorise
 
-### 6. Show administration
+“Authentication establishes the account session. The event collector stores activity evidence. Detection rules identify patterns. The risk engine adjusts session risk. The policy engine chooses NORMAL, MONITORED, or DECEPTION behaviour. Alerts, replay, and Security Investigation make the evidence reviewable.”
 
-Use the Administration Console to demonstrate:
+## Do not overclaim
 
-- user creation
-- role management
-- account activation/deactivation
-- detection-rule management
-- policy control
-- synthetic decoy-asset management
-- audit trail
-
-### Strong viva questions
-
-Why separate role, risk and mode?
-
-Role controls permissions. Risk represents the current session assessment. Mode is the response selected by policy.
-
-Why use synthetic files?
-
-They provide realistic interaction and explainability without exposing real credentials or modifying the operating system.
-
-Why is detection separate from risk?
-
-A detection is evidence of suspicious behaviour. Risk is the accumulated session-level assessment used by policy.
-
-Why use replay?
-
-It reconstructs the sequence of evidence so an analyst can understand how the security decision developed.
-
-Is MITRE ATT&CK actually executed?
-
-No. The mapping is an educational simulation driven by synthetic session behaviour.
-
-## Safety statement
-
-DecoyDesk is an educational/demonstration platform. It does not claim to be a real-time IDS/IPS or malware detector and does not execute real attacker techniques.
+- A detection/alert is a signal, not proof of malicious identity.
+- The IP correlation relies on recorded source IP and configured thresholds; proxy/network topology can affect which IP the server observes.
+- Tests validate the checked code paths, not the security of the host, credentials, deployment, or supply chain.
+- DecoyDesk is not independently penetration-tested or production-certified.

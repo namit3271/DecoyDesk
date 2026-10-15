@@ -1,78 +1,58 @@
 # DecoyDesk Role Matrix
 
+DecoyDesk currently has **two account roles**: `USER` and `ADMIN`. The analyst/security-operations module and some `/api/analyst` routes retain their historic names, but `ANALYST` is not a separate current role. Legacy `ANALYST` records are migrated to `ADMIN`.
+
 ## USER — Personal Workspace
 
-Purpose: interact with the synthetic workspace and understand personal session security.
+**Purpose:** use the synthetic workspace and experience policy-driven deception behaviour.
 
 Can:
-- Sign in and receive a session-specific risk context.
-- View a personal dashboard.
-- Open, search and download synthetic resources.
-- Generate workspace telemetry through normal activity.
-- Experience the controlled deception workspace when policy changes the session mode.
-- Use the synthetic Internal Access Gateway.
-- Read the security guide.
+- Sign in with the account password.
+- View the personal dashboard/workspace.
+- Search, preview, and download synthetic resources.
+- Generate activity evidence through normal workspace actions.
+- Experience NORMAL/MONITORED/DECEPTION policy behaviour through the application.
+- Use the synthetic Internal Access Gateway where configured.
 
 Cannot:
-- View or investigate another user's session.
-- Use analyst simulation controls.
-- Replay another session.
-- Manage users, rules, policies or synthetic assets.
+- View security risk/alert/detection telemetry exposed to ADMIN.
+- Investigate other users' sessions.
+- Use Security Center or Security Investigation.
+- Manage users, rules, policies, or synthetic assets.
+- Access admin-only investigation/governance APIs.
 
-## ANALYST — Security Operations
+## ADMIN — Security Operations & Governance
 
-Purpose: monitor, triage and investigate suspicious sessions.
-
-Can:
-- View the SOC dashboard.
-- Monitor sessions across users.
-- Select another session as an investigation target.
-- Review correlated events, detections, alerts and risk history.
-- Acknowledge alerts.
-- Terminate another active session.
-- Replay a selected session.
-- Review MITRE ATT&CK simulation mapping.
-- Export incident JSON and CSV evidence.
-- Run controlled scenarios against the analyst's own session.
-
-Cannot:
-- Create or manage platform accounts.
-- Change user roles.
-- Enable/disable detection rules.
-- Enable/disable response policies.
-- Manage synthetic assets.
-- Access the Administration Console.
-
-## ADMIN — Governance & Platform Control
-
-Purpose: operate and govern DecoyDesk.
+**Purpose:** monitor the platform, investigate evidence, triage alerts, and govern application resources.
 
 Can:
-- Everything required for security-operations visibility.
-- Create platform users.
-- Change another user's role.
-- Activate/deactivate another user's account.
-- Create and enable/disable detection rules.
-- Enable/disable response policies.
-- Create and enable/disable synthetic normal or decoy assets.
+- View Command Center, Session Monitor, Security Center, and Security Investigation.
+- Review session events, risk history, detection evidence, alerts, audit records, and related sessions.
+- Search investigation evidence by visible fields.
+- Review replay and MITRE simulation mapping.
+- Export available incident evidence.
+- Manage users, account status, detection rules, response policies, and synthetic assets when the trusted-session requirements are met.
 - Review the administrative audit trail.
-- Investigate and replay selected sessions.
-- Export incident reports and evidence.
 
-Protected rules:
-- An administrator cannot deactivate the current account.
-- An administrator cannot change the current account's role.
-- Role changes update active session role context.
-- Deactivation invalidates the user's next authenticated request.
+Protection requirements:
+- ADMIN authentication requires password plus a six-digit TOTP authenticator code; no administrator session/JWT is issued until MFA succeeds in the normal flow.
+- High-impact administration requires a current trusted ADMIN session with LOW risk and NORMAL mode.
+- An administrator cannot deactivate the current account or change its own role.
+- High risk restricts administrative control-plane actions without silently changing the account's role.
+- ADMIN is allowed to investigate sessions and see telemetry that USER cannot access.
 
-## Role / Risk / Mode
+## Role / Risk / Mode are different
 
-These are intentionally separate:
+- **Role:** which application permissions an account has.
+- **Risk:** the current assessment of session behaviour/context.
+- **Mode:** the workspace response chosen by policy.
 
-- Role = what the account is allowed to do.
-- Risk = how suspicious the current session looks.
-- Mode = what the policy engine does with that session.
+Example: an account can remain `ADMIN` while its session risk increases; the session may lose governance actions until the trusted-session conditions are satisfied.
 
-Example: ADMIN + HIGH risk + DECEPTION mode
+## Investigation API
 
-The user remains an ADMIN. Risk does not silently change the account's permissions.
+`GET /api/admin/security-investigation` is protected by authentication and ADMIN role checks. It returns activity, related alerts, and recent sessions for the admin investigation view. Regression coverage verifies ADMIN success, USER denial, and unauthenticated denial.
+
+## Safety boundary
+
+The ADMIN investigations and MITRE mapping explain synthetic application behaviour. They do not prove attacker identity or execute real-world attack techniques.

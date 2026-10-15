@@ -1,5 +1,6 @@
 const express = require('express')
 const authenticateToken = require('../middleware/auth')
+const authorizeRoles = require('../middleware/authorize')
 const {
   getSessionAlerts,
   acknowledgeAlert,
@@ -7,7 +8,7 @@ const {
 
 const router = express.Router()
 
-router.get('/', authenticateToken, (req, res) => {
+router.get('/', authenticateToken, authorizeRoles('ADMIN'), (req, res) => {
   const limit = Number(req.query.limit) || 100
 
   return res.json({
@@ -15,7 +16,7 @@ router.get('/', authenticateToken, (req, res) => {
   })
 })
 
-router.post('/:alertId/acknowledge', authenticateToken, (req, res) => {
+router.post('/:alertId/acknowledge', authenticateToken, authorizeRoles('ADMIN'), (req, res) => {
   const alertId = Number(req.params.alertId)
 
   if (!Number.isInteger(alertId) || alertId < 1) {

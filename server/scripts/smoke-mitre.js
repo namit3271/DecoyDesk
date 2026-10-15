@@ -11,7 +11,7 @@ async function main() {
     user = await createUser({
       username: 'mitre_' + crypto.randomBytes(6).toString('hex'),
       password,
-      role: 'ANALYST',
+      role: 'ADMIN',
     })
 
     const login = await fetch(baseUrl + '/api/auth/login', {
@@ -36,6 +36,32 @@ async function main() {
 
     if (!initialMap.get('T1078')?.observed) {
       throw new Error('T1078_NOT_OBSERVED')
+    }
+
+    // A generic suspicious burst does not guarantee Credentials.txt was viewed.
+    // Open the named synthetic credential asset explicitly so T1552.001 is only
+    // asserted after the exact behaviour its mapping requires has occurred.
+    const workspaceResponse = await fetch(baseUrl + '/api/workspace', { headers })
+    if (workspaceResponse.status !== 200) {
+      throw new Error('WORKSPACE_HTTP_' + workspaceResponse.status)
+    }
+
+    const workspace = await workspaceResponse.json()
+    const credentialsAsset = workspace.assets.find(
+      (asset) => asset.name === 'Credentials.txt'
+    )
+
+    if (!credentialsAsset) {
+      throw new Error('CREDENTIALS_ASSET_NOT_FOUND')
+    }
+
+    const credentialsView = await fetch(
+      baseUrl + '/api/workspace/assets/' + encodeURIComponent(credentialsAsset.id) + '/open',
+      { method: 'POST', headers }
+    )
+
+    if (credentialsView.status !== 201) {
+      throw new Error('CREDENTIALS_VIEW_HTTP_' + credentialsView.status)
     }
 
     const scenario = await fetch(baseUrl + '/api/simulator/run', {

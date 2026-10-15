@@ -2,7 +2,7 @@ const path = require('path')
 const Database = require('better-sqlite3')
 
 const databaseDirectory = path.resolve(__dirname, '../../../database')
-const databasePath = path.join(databaseDirectory, 'decoydesk.db')
+const databasePath = process.env.DECOYDESK_DB_PATH || path.join(databaseDirectory, 'decoydesk.db')
 
 const db = new Database(databasePath)
 

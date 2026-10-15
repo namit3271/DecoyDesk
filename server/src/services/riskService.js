@@ -31,20 +31,97 @@ function assessInitialRisk(request, username) {
 
   const failedAttempts = db
     .prepare(
-      "SELECT COUNT(*) AS count FROM audit_logs WHERE action = 'LOGIN_FAILED' AND target_id = ? AND created_at >= datetime('now', '-5 minutes')"
+      "SELECT COUNT(*) AS count FROM audit_logs WHERE action = 'LOGIN_FAILED' AND target_id = ? AND created_at >= datetime('now', '-5 minutes') AND created_at > COALESCE((SELECT MAX(created_at) FROM audit_logs WHERE action = 'LOGIN_SUCCESS' AND user_id = (SELECT id FROM users WHERE username = ?)), '1970-01-01 00:00:00')"
     )
-    .get(username.trim())
+    .get(username.trim(), username.trim())
 
   if (failedAttempts.count > 0) {
-    const impact = Math.min(failedAttempts.count * 10, 30)
+    const impact = Math.min(failedAttempts.count * 12, 60)
     score += impact
     reasons.push({
       signal: 'RECENT_FAILED_LOGINS',
       impact,
       evidence: failedAttempts.count,
       explanation:
-        'Recent failed authentication attempts are included as contextual risk.',
+        failedAttempts.count >= 5
+          ? 'Five or more recent failed authentication attempts create strong credential-abuse context.'
+          : 'Recent failed authentication attempts are included as contextual risk.',
     })
+  }
+
+  // Correlate failures by IP as well as by account to detect password
+  // spraying across multiple usernames. Repeated failures for one account are
+  // already scored above, so only add this signal when several accounts differ.
+  const ipFailures = request.ip
+    ? db
+        .prepare(
+          "SELECT details_json FROM audit_logs WHERE action = 'LOGIN_FAILED' AND target_type = 'IP' AND target_id = ? AND created_at >= datetime('now', '-15 minutes')"
+        )
+        .all(request.ip)
+    : []
+  const failedUsernames = new Set(
+    ipFailures
+      .map((entry) => {
+        try {
+          return JSON.parse(entry.details_json || '{}').username
+        } catch {
+          return null
+        }
+      })
+      .filter(Boolean)
+  )
+
+  if (
+    !isLoopbackIp(request.ip) &&
+    ipFailures.length >= 5 &&
+    failedUsernames.size >= 3
+  ) {
+    const impact = Math.min(25, 10 + (failedUsernames.size - 3) * 5)
+    score += impact
+    reasons.push({
+      signal: 'IP_FAILED_LOGIN_BURST',
+      impact,
+      evidence: {
+        failedAttempts: ipFailures.length,
+        distinctUsernames: failedUsernames.size,
+      },
+      explanation:
+        'Several usernames received failed login attempts from the same source IP in a short window.',
+    })
+  }
+
+  const previousSession = db
+    .prepare(
+      'SELECT ip_address, user_agent FROM sessions WHERE user_id = (SELECT id FROM users WHERE username = ?) ORDER BY started_at DESC LIMIT 1'
+    )
+    .get(username.trim())
+
+  if (previousSession) {
+    const currentUserAgent = request.get('user-agent') || null
+    const ipChanged = previousSession.ip_address !== request.ip
+    const userAgentChanged = previousSession.user_agent !== currentUserAgent
+
+    // A single browser/device-context change is common in legitimate use.
+    // Score individual signals modestly instead of treating either as a
+    // high-confidence compromise on its own.
+    if (ipChanged) {
+      score += 10
+      reasons.push({
+        signal: 'IP_CONTEXT_CHANGED',
+        impact: 10,
+        explanation: 'The source IP differs from the account’s latest session.',
+      })
+    }
+
+    if (userAgentChanged) {
+      score += 5
+      reasons.push({
+        signal: 'CLIENT_CONTEXT_CHANGED',
+        impact: 5,
+        explanation:
+          'The browser or client identifier differs from the account’s latest session.',
+      })
+    }
   }
 
   if (!isLoopbackIp(request.ip)) {

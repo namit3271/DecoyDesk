@@ -12,7 +12,7 @@ const router = express.Router()
 router.get(
   '/incident',
   authenticateToken,
-  authorizeRoles('ANALYST', 'ADMIN'),
+  authorizeRoles('ADMIN'),
   (req, res) => {
     const sessionId = resolveTargetSessionId(req)
 
@@ -35,7 +35,7 @@ router.get(
 router.get(
   '/incident.csv',
   authenticateToken,
-  authorizeRoles('ANALYST', 'ADMIN'),
+  authorizeRoles('ADMIN'),
   (req, res) => {
     const sessionId = resolveTargetSessionId(req)
 

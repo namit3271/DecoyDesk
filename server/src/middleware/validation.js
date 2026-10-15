@@ -69,9 +69,9 @@ function validateEventPayload(body, eventTypes) {
 }
 
 function validateRole(role) {
-  return ['ADMIN', 'ANALYST', 'USER'].includes(role)
+  return ['ADMIN', 'USER'].includes(role)
     ? null
-    : 'Role must be ADMIN, ANALYST, or USER'
+    : 'Role must be ADMIN or USER'
 }
 
 function validateAsset(payload) {
@@ -81,7 +81,7 @@ function validateAsset(payload) {
     typeof name !== 'string' ||
     name.trim().length < 1 ||
     name.trim().length > 120 ||
-    !['SPREADSHEET', 'PDF', 'TEXT', 'ARCHIVE'].includes(type) ||
+    !['SPREADSHEET', 'PDF', 'DOCX', 'PPTX', 'TEXT', 'ARCHIVE'].includes(type) ||
     !['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'].includes(sensitivity) ||
     !['NORMAL', 'DECOY'].includes(workspaceType)
   ) {

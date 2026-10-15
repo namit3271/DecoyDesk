@@ -32,7 +32,7 @@ async function makeAccount(role) {
 }
 
 describe('Role and workflow integration', () => {
-  test('USER receives a personal dashboard and can open and download a synthetic file', async () => {
+  test('USER receives only a workspace and can open and download files without telemetry disclosure', async () => {
     const account = await makeAccount('USER')
 
     try {
@@ -40,18 +40,21 @@ describe('Role and workflow integration', () => {
         .get('/api/dashboard')
         .set(account.auth)
 
-      expect(dashboard.status).toBe(200)
-      expect(dashboard.body.scope).toBe('PERSONAL_SESSION')
-      expect(dashboard.body.role).toBe('USER')
-      expect(dashboard.body.global).toBeNull()
+      expect(dashboard.status).toBe(403)
 
       const workspace = await request(app)
         .get('/api/workspace')
         .set(account.auth)
 
       expect(workspace.status).toBe(200)
+      expect(workspace.body.title).toBe('My Workspace')
       expect(workspace.body.assets.length).toBeGreaterThanOrEqual(6)
       expect(workspace.body.assets[0].folder).toBeTruthy()
+      expect(workspace.body).not.toHaveProperty('workspaceType')
+      expect(workspace.body).not.toHaveProperty('safety')
+      expect(workspace.body.assets[0]).not.toHaveProperty('sensitivity')
+      expect(workspace.body.assets[0]).not.toHaveProperty('workspace_type')
+      expect(workspace.body.assets[0]).not.toHaveProperty('data_reference')
 
       const asset = workspace.body.assets[0]
 
@@ -61,23 +64,24 @@ describe('Role and workflow integration', () => {
 
       expect(open.status).toBe(201)
       expect(open.body.preview).toBeTruthy()
-      expect(open.body.event.event_type).toBe('ASSET_VIEW')
-      expect(open.body.event.action).toBe('VIEW_ASSET')
+      expect(open.body).not.toHaveProperty('event')
+      expect(open.body).not.toHaveProperty('pipeline')
 
       const download = await request(app)
         .post('/api/workspace/assets/' + asset.id + '/download')
         .set(account.auth)
 
       expect(download.status).toBe(201)
-      expect(download.body.download.synthetic).toBe(true)
-      expect(download.body.event.event_type).toBe('ASSET_DOWNLOAD')
+      expect(download.body.download.completed).toBe(true)
+      expect(download.body).not.toHaveProperty('event')
+      expect(download.body).not.toHaveProperty('pipeline')
     } finally {
       db.prepare('DELETE FROM users WHERE id = ?').run(account.user.id)
     }
   })
 
-  test('ANALYST receives SOC data and can investigate another session', async () => {
-    const analyst = await makeAccount('ANALYST')
+  test('ADMIN receives SOC data and can investigate another session', async () => {
+    const analyst = await makeAccount('ADMIN')
     const user = await makeAccount('USER')
 
     try {
@@ -171,15 +175,15 @@ describe('Role and workflow integration', () => {
       const change = await request(app)
         .patch('/api/admin/users/' + user.user.id + '/role')
         .set(admin.auth)
-        .send({ role: 'ANALYST' })
+        .send({ role: 'ADMIN' })
 
       expect(change.status).toBe(200)
-      expect(change.body.user.role).toBe('ANALYST')
+      expect(change.body.user.role).toBe('ADMIN')
 
       const me = await request(app).get('/api/auth/me').set(user.auth)
 
       expect(me.status).toBe(200)
-      expect(me.body.user.role).toBe('ANALYST')
+      expect(me.body.user.role).toBe('ADMIN')
       expect(me.body.session).toBeTruthy()
     } finally {
       db.prepare('DELETE FROM users WHERE id IN (?, ?)').run(

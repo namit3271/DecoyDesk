@@ -1,44 +1,41 @@
-# DecoyDesk Release Notes
+# DecoyDesk Submission Notes — 15 October 2026
 
-## v1.1.0 — Post-Feedback Competition Release
+## Implemented capabilities at the submission checkpoint
 
-This release supersedes the v1.0.0 milestone with role-aware UX, deeper workspace interaction and stronger validation.
+- Two-role authorization model: `USER` and `ADMIN`. Legacy `ANALYST` accounts are migrated to `ADMIN`; analyst-named API/module paths are legacy module naming, not a third login role.
+- Synthetic personal workspace with 17 stable public file entries backed by paired NORMAL/DECOY artifacts; user-facing APIs suppress internal deception metadata.
+- Server-side event collection, detection rules, session risk evaluation, response-policy updates, alerts, replay, MITRE simulation mapping, and audit evidence.
+- ADMIN TOTP MFA compatible with authenticator apps; high-impact admin mutations require an eligible trusted LOW-risk, NORMAL session.
+- Authentication abuse controls including account/IP rate limits and a correlated successful-login-after-IP-spray detection rule.
+- Admin-only Security Investigation view with authentication/audit timeline, source IP, outcome/action, session context, related alerts, recent sessions, and search/filter.
+- Desktop Electron hardening includes context isolation, sandboxing, navigation restrictions, denied pop-ups/permissions, and a controlled app origin.
+- Light/dark administration theme and Electron E2E checks.
 
-### Product improvements
-- Dedicated USER, ANALYST and ADMIN dashboards.
-- Role-specific navigation and backend data scope.
-- Analyst cross-session investigation, replay, MITRE mapping and reporting.
-- Administrative role management, account status control, detection-rule control and policy control.
-- Real synthetic file previews for spreadsheets, documents, text and archives.
-- Workspace search, folder filtering and file-type filtering.
-- Synthetic download flow with ASSET_DOWNLOAD telemetry.
-- Interactive controlled deception gateway.
-- Dedicated decoy-portal detection evidence.
-- Initial-risk-to-initial-policy mode assignment.
-- Idempotent workspace-open telemetry.
-- Safer active-session handling for deactivated accounts.
-- Secure Electron shell and relative production asset loading.
-- Competition-focused UI polish.
+## Latest recorded quality gate
 
-### Quality
-- Jest + Supertest regression suite.
-- 24 backend integration tests passing across four Jest suites.
-- Three-role Electron E2E passing with USER, ANALYST and ADMIN flows.
-- Renderer errors: 0.
-- Frontend ESLint: clean.
-- Frontend production build: clean.
-- Existing smoke suite retained.
-- Full acceptance runner available from the repository root.
-- Deterministic demo-state reset utility for clean competition runs.
+The Step 6 regression record reports process exit code 0 and:
+- Backend Jest: **11 suites passed, 55 tests passed**.
+- Smoke scenarios: **15 passed**.
+- Frontend ESLint and production build: PASS.
+- Electron navigation-security tests: **2 passed**; Electron syntax checks: PASS.
+- Deep audit: PASS.
+- Electron E2E: PASS, including the Security Investigation evidence checks and light/dark contrast checks.
+- `E2E_RENDERER_ERRORS=0`; `ACCEPTANCE_GATE=PASS`.
 
-### Run
+Use `docs/QA_CHECKLIST.md` to run a fresh isolated gate. The above is the latest recorded result, not a substitute for rerunning tests after future code changes.
 
-node tools\decoydesk-acceptance.js
+## Start the demo
 
-For the desktop demonstration:
+From the repository root:
 
+```powershell
 powershell -ExecutionPolicy Bypass -File tools\start-demo.ps1
+```
 
-### Safety
+For the full acceptance suite, use the isolated-database command in `docs/QA_CHECKLIST.md`.
 
-DecoyDesk remains a controlled educational/deception simulation. Synthetic workspace assets and synthetic portal interactions are used for analysis. No real operating-system deception, credential collection, exploitation or malware execution is performed.
+## Data and safety boundary
+
+The SQLite demo database is valuable project state. Back it up before manual changes and never use the live demo database as the automated test write target. Keep .env files, tokens, MFA bootstrap keys, and generated test credentials private.
+
+DecoyDesk is an educational/deception simulation. It does not execute real attacker techniques, harvest real credentials, or modify arbitrary real operating-system files. Automated tests and a successful demo do not establish independent penetration-test status or production certification.

@@ -14,7 +14,8 @@ function seedPolicies() {
       minRiskLevel: 'MEDIUM',
       targetMode: 'MONITORED',
       priority: 20,
-      description: 'Keep medium-risk sessions active with enhanced monitoring.',
+      description:
+        'Keep medium-risk sessions operational with enhanced monitoring.',
     },
     {
       name: 'DECEPTION_HIGH_RISK',
@@ -34,8 +35,12 @@ function seedPolicies() {
     },
   ]
 
+  db.prepare(
+    "UPDATE policies SET is_enabled = 0 WHERE name = 'DECEPTION_MEDIUM_RISK'"
+  ).run()
+
   const insert = db.prepare(
-    'INSERT OR IGNORE INTO policies (name, min_risk_level, target_mode, priority, description) VALUES (?, ?, ?, ?, ?)'
+    'INSERT INTO policies (name, min_risk_level, target_mode, priority, description) VALUES (?, ?, ?, ?, ?) ON CONFLICT(name) DO UPDATE SET min_risk_level = excluded.min_risk_level, target_mode = excluded.target_mode, priority = excluded.priority, description = excluded.description, is_enabled = 1'
   )
 
   const seed = db.transaction(() => {

@@ -2,6 +2,7 @@ const express = require('express')
 const crypto = require('crypto')
 const authenticateToken = require('../middleware/auth')
 const authorizeRoles = require('../middleware/authorize')
+const requireTrustedAdminSession = authorizeRoles.requireTrustedAdminSession
 const db = require('../db/init')
 const { EVENT_TYPES } = require('../services/eventService')
 const {
@@ -28,6 +29,7 @@ router.post(
   '/users',
   authenticateToken,
   authorizeRoles('ADMIN'),
+  requireTrustedAdminSession,
   async (req, res) => {
     const { username, password, role = 'USER' } = req.body
 
@@ -74,6 +76,41 @@ router.post(
 )
 
 router.get(
+  '/security-investigation',
+  authenticateToken,
+  authorizeRoles('ADMIN'),
+  (req, res) => {
+    const limit = Math.min(Math.max(Number(req.query.limit) || 300, 1), 500)
+    const logs = db.prepare(
+      'SELECT a.id, a.user_id, a.session_id, a.action, a.target_type, a.target_id, a.details_json, a.created_at, u.username AS account_username, s.role AS session_role, s.status AS session_status, s.risk_level AS session_risk_level FROM audit_logs a LEFT JOIN users u ON u.id = a.user_id LEFT JOIN sessions s ON s.id = a.session_id ORDER BY a.id DESC LIMIT ?'
+    ).all(limit)
+    // LOGIN_FAILED is intentionally stored twice: once against the attempted
+    // account and once against the source IP for correlation. Show the account
+    // record in the timeline to avoid double-counting a single login attempt.
+    const activity = logs
+      .filter((log) => !(log.action === 'LOGIN_FAILED' && log.target_type === 'IP'))
+      .map((log) => {
+      let details = {}
+      try { details = JSON.parse(log.details_json || '{}') } catch { details = {} }
+      return {
+        ...log,
+        username: log.account_username || details.username || (log.target_type === 'USER' ? log.target_id : null) || 'Unknown account',
+        sourceIp: details.ipAddress || details.ip || (log.target_type === 'IP' ? log.target_id : null) || 'Not recorded',
+        userAgent: details.userAgent || null,
+        details,
+      }
+    })
+    const alerts = db.prepare(
+      'SELECT a.id, a.session_id, a.detection_id, a.severity, a.title, a.message, a.status, a.created_at, a.acknowledged_at, u.username FROM alerts a JOIN sessions s ON s.id = a.session_id JOIN users u ON u.id = s.user_id ORDER BY a.id DESC LIMIT ?'
+    ).all(limit)
+    const sessions = db.prepare(
+      'SELECT s.id, s.user_id, u.username, s.role, s.risk_score, s.risk_level, s.mode, s.status, s.started_at, s.ended_at, s.last_activity_at FROM sessions s JOIN users u ON u.id = s.user_id ORDER BY s.started_at DESC LIMIT ?'
+    ).all(limit)
+    return res.json({ activity, alerts, sessions })
+  }
+)
+
+router.get(
   '/audit-logs',
   authenticateToken,
   authorizeRoles('ADMIN'),
@@ -94,6 +131,7 @@ router.patch(
   '/users/:userId/status',
   authenticateToken,
   authorizeRoles('ADMIN'),
+  requireTrustedAdminSession,
   (req, res) => {
     const userId = Number(req.params.userId)
     const { isActive } = req.body
@@ -151,6 +189,7 @@ router.patch(
   '/users/:userId/role',
   authenticateToken,
   authorizeRoles('ADMIN'),
+  requireTrustedAdminSession,
   (req, res) => {
     const userId = Number(req.params.userId)
     const { role } = req.body
@@ -231,6 +270,7 @@ router.patch(
   '/policies/:policyId/status',
   authenticateToken,
   authorizeRoles('ADMIN'),
+  requireTrustedAdminSession,
   (req, res) => {
     const policyId = Number(req.params.policyId)
     const { isEnabled } = req.body
@@ -313,6 +353,7 @@ router.post(
   '/assets',
   authenticateToken,
   authorizeRoles('ADMIN'),
+  requireTrustedAdminSession,
   (req, res) => {
     const validationError = validateAsset(req.body)
 
@@ -355,10 +396,75 @@ router.post(
   }
 )
 
+router.get(
+  '/assets/:assetId/preview',
+  authenticateToken,
+  authorizeRoles('ADMIN'),
+  (req, res) => {
+    const assetId =
+      typeof req.params.assetId === 'string' ? req.params.assetId.trim() : ''
+
+    if (!assetId) {
+      return res.status(400).json({ message: 'assetId is required' })
+    }
+
+    // Resolve by the canonical ID first. If the browser holds an older/stale ID,
+    // resolve the exact same visible catalog entry by its name + workspace + type.
+    const selectAsset = db.prepare(
+      'SELECT id, name, type, sensitivity, workspace_type, data_reference, is_active, created_at FROM assets WHERE id = ?'
+    )
+    let asset = selectAsset.get(assetId)
+
+    if (!asset) {
+      const { name, workspaceType, type } = req.query
+      if (typeof name === 'string' && typeof workspaceType === 'string' && typeof type === 'string') {
+        asset = db.prepare(
+          'SELECT id, name, type, sensitivity, workspace_type, data_reference, is_active, created_at FROM assets WHERE name = ? AND workspace_type = ? AND type = ? ORDER BY is_active DESC, created_at DESC LIMIT 1'
+        ).get(name, workspaceType.toUpperCase(), type.toUpperCase())
+      }
+    }
+
+    if (!asset) {
+      return res.status(404).json({
+        message: 'Synthetic asset was not found in the catalog. Refresh the Administration list and try again.',
+      })
+    }
+
+    if (asset.is_active !== 1) {
+      return res.status(409).json({
+        message: 'This synthetic asset is disabled. Enable it before opening the preview.',
+      })
+    }
+
+    const { getAssetPreview } = require('../services/workspaceService')
+    db.prepare(
+      'INSERT INTO audit_logs (user_id, session_id, action, target_type, target_id, details_json) VALUES (?, ?, ?, ?, ?, ?)'
+    ).run(
+      req.auth.userId,
+      req.auth.sessionId,
+      'ADMIN_SYNTHETIC_ASSET_PREVIEWED',
+      'ASSET',
+      asset.id,
+      JSON.stringify({
+        name: asset.name,
+        workspaceType: asset.workspace_type,
+        assetType: asset.type,
+      })
+    )
+
+    return res.json({
+      asset,
+      preview: getAssetPreview(asset),
+      synthetic: true,
+    })
+  }
+)
+
 router.patch(
   '/assets/:assetId/status',
   authenticateToken,
   authorizeRoles('ADMIN'),
+  requireTrustedAdminSession,
   (req, res) => {
     const assetId =
       typeof req.params.assetId === 'string' ? req.params.assetId.trim() : ''
@@ -428,6 +534,7 @@ router.post(
   '/detection-rules',
   authenticateToken,
   authorizeRoles('ADMIN'),
+  requireTrustedAdminSession,
   (req, res) => {
     const {
       name,
@@ -506,6 +613,7 @@ router.patch(
   '/detection-rules/:ruleId/status',
   authenticateToken,
   authorizeRoles('ADMIN'),
+  requireTrustedAdminSession,
   (req, res) => {
     const ruleId = Number(req.params.ruleId)
     const { isEnabled } = req.body

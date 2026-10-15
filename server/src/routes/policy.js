@@ -1,10 +1,11 @@
 const express = require('express')
 const authenticateToken = require('../middleware/auth')
+const authorizeRoles = require('../middleware/authorize')
 const { evaluateSessionPolicy } = require('../services/policyService')
 
 const router = express.Router()
 
-router.get('/', authenticateToken, (req, res) => {
+router.get('/', authenticateToken, authorizeRoles('ADMIN'), (req, res) => {
   const policy = evaluateSessionPolicy(req.auth.sessionId)
 
   if (!policy) {

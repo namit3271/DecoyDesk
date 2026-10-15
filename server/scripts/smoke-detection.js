@@ -22,7 +22,7 @@ async function main() {
     user = await createUser({
       username: 'detect_' + crypto.randomBytes(6).toString('hex'),
       password,
-      role: 'USER',
+      role: 'ADMIN',
     })
 
     const loginData = await login(baseUrl, user.username, password)

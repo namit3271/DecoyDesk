@@ -162,7 +162,7 @@ function AnalystDashboard({
         >
           <div className="grid gap-3 sm:grid-cols-3">
             <Context label="Session" value={formatSessionId(sessionId)} />
-            <Context label="Role" value="ANALYST" />
+            <Context label="Role" value="ADMIN" />
             <Context label="Mode" value={data.session.mode} />
           </div>
           <div className="mt-5">

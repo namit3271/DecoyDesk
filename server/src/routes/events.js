@@ -1,5 +1,6 @@
 const express = require('express')
 const authenticateToken = require('../middleware/auth')
+const authorizeRoles = require('../middleware/authorize')
 const { validateEventPayload } = require('../middleware/validation')
 const {
   recordEvent,
@@ -9,7 +10,7 @@ const {
 
 const router = express.Router()
 
-router.post('/', authenticateToken, (req, res) => {
+router.post('/', authenticateToken, authorizeRoles('ADMIN'), (req, res) => {
   const validationError = validateEventPayload(req.body, EVENT_TYPES)
 
   if (validationError) {
@@ -21,6 +22,7 @@ router.post('/', authenticateToken, (req, res) => {
     action,
     assetId = null,
     source = 'client',
+    riskImpact = 0,
     details = {},
   } = req.body
 
@@ -46,7 +48,7 @@ router.post('/', authenticateToken, (req, res) => {
   }
 })
 
-router.get('/', authenticateToken, (req, res) => {
+router.get('/', authenticateToken, authorizeRoles('ADMIN'), (req, res) => {
   const limit = Number(req.query.limit) || 100
   return res.json({
     events: getSessionEvents(req.auth.sessionId, limit),

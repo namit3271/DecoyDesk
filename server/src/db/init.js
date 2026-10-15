@@ -4,11 +4,14 @@ const db = require('./database')
 const seedAssets = require('./seedAssets')
 const seedDetectionRules = require('./seedDetectionRules')
 const seedPolicies = require('./seedPolicies')
+const migrateRoleSchema = require('./roleMigration')
 
 const schemaPath = path.resolve(__dirname, '../../../database/schema.sql')
 const schema = fs.readFileSync(schemaPath, 'utf8')
 
 db.exec(schema)
+const rolesMigrated = migrateRoleSchema(db)
+if (rolesMigrated) db.exec(schema) // Recreate indexes dropped with the legacy sessions table.
 seedAssets()
 seedDetectionRules()
 seedPolicies()

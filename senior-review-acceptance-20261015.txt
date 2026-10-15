@@ -1,0 +1,278 @@
+
+=== DECOYDESK ACCEPTANCE GATE ===
+
+◇ injected env (6) from .env
+DecoyDesk backend running on http://127.0.0.1:5099
+ACCEPTANCE_BACKEND=READY
+{"alertId":1,"detectionId":1,"level":"warn","message":"Security alert created","sessionId":"b6132470-114e-415d-8b44-cf347b96462e","severity":"HIGH","timestamp":"2026-10-15T04:01:48.566Z","title":"Sensitive file access burst detected"}
+PASS tests/role-security.test.js (22.484 s)
+  Role security boundaries
+    √ ADMIN role alone does not increase initial risk (2177 ms)
+    √ USER receives only a workspace-safe representation (1139 ms)
+    √ USER cannot access SOC telemetry APIs (1164 ms)
+    √ analyst can inspect another session but USER cannot (2101 ms)
+    √ five failed logins force a successful login into deception (3692 ms)
+    √ high-risk administrator loses administrative controls but keeps role (3194 ms)
+    √ a single browser context change is not enough to raise session risk (1570 ms)
+    √ medium-risk administrator cannot use governance controls (3208 ms)
+    √ admin cannot self-deactivate and role changes are audited (2077 ms)
+
+{"alertId":2,"detectionId":2,"level":"warn","message":"Security alert created","sessionId":"7d7f4032-1650-4623-89e9-e96b73f96699","severity":"MEDIUM","timestamp":"2026-10-15T04:02:03.053Z","title":"Sensitive file download detected"}
+{"alertId":3,"detectionId":3,"level":"warn","message":"Security alert created","sessionId":"70a35df8-5318-4eb7-a76e-78a639a1cf0f","severity":"HIGH","timestamp":"2026-10-15T04:02:04.205Z","title":"Sensitive file access burst detected"}
+{"alertId":4,"detectionId":4,"level":"warn","message":"Security alert created","sessionId":"70a35df8-5318-4eb7-a76e-78a639a1cf0f","severity":"CRITICAL","timestamp":"2026-10-15T04:02:04.252Z","title":"Deception portal interaction detected"}
+{"alertId":5,"detectionId":5,"level":"warn","message":"Security alert created","sessionId":"2a11b211-3ce8-4544-945d-bb23ec81a019","severity":"HIGH","timestamp":"2026-10-15T04:02:05.331Z","title":"Sensitive file access burst detected"}
+{"alertId":6,"detectionId":6,"level":"warn","message":"Security alert created","sessionId":"2a11b211-3ce8-4544-945d-bb23ec81a019","severity":"CRITICAL","timestamp":"2026-10-15T04:02:05.345Z","title":"Deception portal interaction detected"}
+{"alertId":7,"detectionId":7,"level":"warn","message":"Security alert created","sessionId":"31c11235-f256-48f2-a6bc-f5499933ac30","severity":"HIGH","timestamp":"2026-10-15T04:02:14.938Z","title":"Sensitive file access burst detected"}
+PASS tests/api.test.js (18.409 s)
+  DecoyDesk API
+    √ health endpoint reports database readiness (16 ms)
+    √ protected endpoint rejects missing authentication (12 ms)
+    √ registration validates weak credentials (20 ms)
+    √ login, session, dashboard and MITRE APIs work together (1090 ms)
+    √ initial risk is translated into the initial response mode (2574 ms)
+    √ USER receives a real synthetic file preview when opening an asset (1083 ms)
+    √ USER can open and download a synthetic asset with telemetry (1101 ms)
+    √ USER crossing five sensitive files moves the session into DECEPTION mode (1149 ms)
+    √ deception portal interaction creates dedicated detection evidence (1101 ms)
+    √ USER cannot access analyst operations APIs (1063 ms)
+    √ role dashboards return role-scoped data (2122 ms)
+    √ ADMIN can inspect another session without gaining admin access (2113 ms)
+    √ ADMIN can change a user role and deactivate the account (2183 ms)
+    √ RBAC denies USER access to admin endpoint (1024 ms)
+    √ suspicious burst drives risk and deception policy (1099 ms)
+
+{"alertId":8,"detectionId":8,"level":"warn","message":"Security alert created","sessionId":"d659a0c0-8d26-4fef-aed4-931dcba63d49","severity":"MEDIUM","timestamp":"2026-10-15T04:02:16.733Z","title":"File view followed by download"}
+PASS tests/role-workflow.test.js (6.956 s)
+  Role and workflow integration
+    √ USER receives only a workspace and can open and download files without telemetry disclosure (1149 ms)
+    √ ADMIN receives SOC data and can investigate another session (2071 ms)
+    √ ADMIN receives governance data and policy controls (1037 ms)
+    √ admin role changes are reflected on active sessions (2083 ms)
+
+PASS tests/security-investigation.test.js
+  Security investigation endpoint
+    √ ADMIN sees failed and successful login evidence, sessions, and related alerts together (2121 ms)
+    √ USER cannot access the admin security investigation endpoint (1063 ms)
+
+{"alertId":9,"detectionId":9,"level":"warn","message":"Security alert created","sessionId":"31210908-f043-4f1a-93f3-51380fd8d892","severity":"LOW","timestamp":"2026-10-15T04:02:27.318Z","title":"Suspicious asset access pattern detected"}
+{"alertId":10,"detectionId":10,"level":"warn","message":"Security alert created","sessionId":"31210908-f043-4f1a-93f3-51380fd8d892","severity":"MEDIUM","timestamp":"2026-10-15T04:02:27.351Z","title":"Sensitive file download detected"}
+{"alertId":11,"detectionId":11,"level":"warn","message":"Security alert created","sessionId":"31210908-f043-4f1a-93f3-51380fd8d892","severity":"CRITICAL","timestamp":"2026-10-15T04:02:27.447Z","title":"Sensitive file access burst detected"}
+{"alertId":12,"detectionId":12,"level":"warn","message":"Security alert created","sessionId":"31210908-f043-4f1a-93f3-51380fd8d892","severity":"CRITICAL","timestamp":"2026-10-15T04:02:27.467Z","title":"Deception portal interaction detected"}
+{"alertId":13,"detectionId":13,"level":"warn","message":"Security alert created","sessionId":"dcdb1870-c249-407f-9760-4d6f55724ab5","severity":"MEDIUM","timestamp":"2026-10-15T04:02:28.540Z","title":"File view followed by download"}
+{"alertId":14,"detectionId":14,"level":"warn","message":"Security alert created","sessionId":"dcdb1870-c249-407f-9760-4d6f55724ab5","severity":"HIGH","timestamp":"2026-10-15T04:02:28.584Z","title":"Rapid file downloads detected"}
+{"alertId":15,"detectionId":15,"level":"warn","message":"Security alert created","sessionId":"dcdb1870-c249-407f-9760-4d6f55724ab5","severity":"CRITICAL","timestamp":"2026-10-15T04:02:28.602Z","title":"Decoy file download detected"}
+{"alertId":16,"detectionId":16,"level":"warn","message":"Security alert created","sessionId":"dd14a932-136d-47a4-a4ca-99e8b0663813","severity":"MEDIUM","timestamp":"2026-10-15T04:02:29.690Z","title":"Sensitive file download detected"}
+{"alertId":17,"detectionId":17,"level":"warn","message":"Security alert created","sessionId":"dd14a932-136d-47a4-a4ca-99e8b0663813","severity":"MEDIUM","timestamp":"2026-10-15T04:02:29.691Z","title":"File view followed by download"}
+{"alertId":18,"detectionId":18,"level":"warn","message":"Security alert created","sessionId":"dd14a932-136d-47a4-a4ca-99e8b0663813","severity":"CRITICAL","timestamp":"2026-10-15T04:02:29.736Z","title":"Correlated data-exfiltration pattern detected"}
+PASS tests/detection-coverage.test.js
+  √ rapid search, sensitive download and decoy portal each create meaningful detections (1244 ms)
+  √ separate download signals detect view-then-download, rapid multi-file downloads, and decoy downloads (1133 ms)
+  √ composite exfiltration detection correlates multiple sensitive views and downloads (1132 ms)
+
+PASS tests/download-limiter.test.js
+  √ download limiter throttles bulk extraction per authenticated session and audits the block (1121 ms)
+
+PASS tests/security.test.js (11.201 s)
+  √ security headers are enabled and Express fingerprinting is disabled (18 ms)
+  √ Electron custom origin is explicitly allowed by CORS (7 ms)
+  √ unapproved browser origin is rejected (14 ms)
+  √ event endpoint rejects an out-of-range risk impact (1075 ms)
+  √ production configuration rejects wildcard CORS (145 ms)
+  √ production configuration rejects missing or short critical secrets (120 ms)
+  √ token signed for a different audience cannot authenticate (1038 ms)
+  √ credential validation rejects oversized values (6 ms)
+  √ account-scoped limiter throttles repeated bad passwords for one username (5628 ms)
+  √ IP risk correlation detects failures spread across usernames (520 ms)
+  √ absolute session lifetime expires a token even if the session was recently active (1026 ms)
+  √ high-impact admin middleware requires recent MFA outside test mode (1044 ms)
+
+PASS tests/admin-asset-preview.test.js
+  Admin synthetic asset preview
+    √ ADMIN can preview active NORMAL and DECOY synthetic assets without opening a user session (27 ms)
+    √ non-admins cannot access the admin asset preview endpoint (1053 ms)
+
+{"alertId":19,"detectionId":19,"level":"warn","message":"Security alert created","sessionId":"007c195d-7ca9-452c-99a4-6c372e84774f","severity":"HIGH","timestamp":"2026-10-15T04:02:47.038Z","title":"Sensitive file access burst detected"}
+{"alertId":20,"detectionId":20,"level":"warn","message":"Security alert created","sessionId":"007c195d-7ca9-452c-99a4-6c372e84774f","severity":"CRITICAL","timestamp":"2026-10-15T04:02:47.089Z","title":"Decoy asset interaction detected"}
+PASS tests/workspace-catalog.test.js
+  paired 17-file deception workspace
+    √ file count and public IDs stay stable while backing content switches to decoys (1308 ms)
+
+PASS tests/admin-mfa.test.js
+  Administrator authenticator service
+    √ generates and verifies six-digit time-based codes (6 ms)
+    √ encrypts the stored secret at rest and can decrypt it for verification (4 ms)
+    √ login challenges are hashed at rest, single-use, and expire after five minutes (517 ms)
+
+Test Suites: 10 passed, 10 total
+Tests:       52 passed, 52 total
+Snapshots:   0 total
+Time:        74.781 s, estimated 77 s
+Ran all test suites.
+Force exiting Jest: Have you considered using `--detectOpenHandles` to detect async operations that kept running after all tests finished?
+ACCEPTANCE_JEST=PASS
+◇ injected env (6) from .env
+AUTH_SMOKE=PASS
+RBAC_SMOKE=PASS
+RISK_SMOKE=PASS
+SESSION_SMOKE=PASS
+WORKSPACE_SMOKE=PASS
+EVENT_SMOKE=PASS
+DETECTION_SMOKE=PASS
+RISK_ENGINE_SMOKE=PASS
+POLICY_SMOKE=PASS
+DECEPTION_SMOKE=PASS
+ALERT_SMOKE=PASS
+DASHBOARD_SMOKE=PASS
+REPLAY_SMOKE=PASS
+WOW_SMOKE=PASS
+MITRE_SMOKE=PASS
+ACCEPTANCE_SMOKES=PASS
+ACCEPTANCE_LINT=PASS
+[36mvite v8.3.2 [32mbuilding client environment for production...[36m[39m
+transforming...
+✓ 92 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                                  0.81 kB │ gzip:  0.45 kB
+dist/assets/index-D2XBW5cG.css                  87.46 kB │ gzip: 14.92 kB
+dist/assets/dashboardUtils-MBMiZNou.js           0.06 kB │ gzip:  0.08 kB
+dist/assets/MitrePanel-tolbxgmi.js               3.29 kB │ gzip:  1.22 kB
+dist/assets/ReplayPanel-BFWy0FrO.js              4.26 kB │ gzip:  1.52 kB
+dist/assets/SessionMonitor-BhTH3MKK.js           5.56 kB │ gzip:  1.95 kB
+dist/assets/SecurityTools-C3axqzp6.js           12.16 kB │ gzip:  3.84 kB
+dist/assets/SecurityInvestigation-DWeF1Wst.js   12.24 kB │ gzip:  3.47 kB
+dist/assets/Dashboard-I0RpGgYB.js               12.83 kB │ gzip:  3.75 kB
+dist/assets/UserPortal-ClmqI4Qr.js              22.74 kB │ gzip:  6.10 kB
+dist/assets/AdminConsole-Bpst-T3R.js            26.85 kB │ gzip:  6.49 kB
+dist/assets/WorkspaceExplorer-CjeZafUf.js       27.37 kB │ gzip:  6.92 kB
+dist/assets/DashboardPrimitives-I6jp-9tT.js    174.28 kB │ gzip: 60.23 kB
+dist/assets/index-C-sFB8Hy.js                  298.39 kB │ gzip: 94.42 kB
+
+[32m✓ built in 744ms[39m
+ACCEPTANCE_FRONTEND_BUILD=PASS
+TAP version 13
+# Subtest: packaged navigation accepts only the DecoyDesk app origin
+ok 1 - packaged navigation accepts only the DecoyDesk app origin
+  ---
+  duration_ms: 2.1708
+  type: 'test'
+  ...
+# Subtest: development navigation compares the parsed origin, not a string prefix
+ok 2 - development navigation compares the parsed origin, not a string prefix
+  ---
+  duration_ms: 0.8979
+  type: 'test'
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 2
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 177.2713
+ACCEPTANCE_NAVIGATION_SECURITY=PASS
+ACCEPTANCE_ELECTRON_SYNTAX=PASS
+{"alertId":21,"detectionId":21,"level":"warn","message":"Security alert created","sessionId":"69edb71e-2951-45e1-bf33-382219039d3b","severity":"HIGH","timestamp":"2026-10-15T04:03:04.031Z","title":"Sensitive file access burst detected"}
+{"alertId":22,"detectionId":22,"level":"warn","message":"Security alert created","sessionId":"fde2e641-2f1b-42f8-b1fb-f4ea421e855c","severity":"HIGH","timestamp":"2026-10-15T04:03:05.756Z","title":"Sensitive file access burst detected"}
+{"alertId":23,"detectionId":23,"level":"warn","message":"Security alert created","sessionId":"89f3ef21-dd3e-484e-9598-7ae6e4d70f66","severity":"HIGH","timestamp":"2026-10-15T04:03:09.357Z","title":"Sensitive file access burst detected"}
+{"alertId":24,"detectionId":24,"level":"warn","message":"Security alert created","sessionId":"25931ae7-548e-41b5-807b-897dcfc8bbe9","severity":"HIGH","timestamp":"2026-10-15T04:03:11.012Z","title":"Sensitive file access burst detected"}
+{"alertId":25,"detectionId":25,"level":"warn","message":"Security alert created","sessionId":"aefde47c-38cf-4a70-9b76-9ce56fd19546","severity":"HIGH","timestamp":"2026-10-15T04:03:14.453Z","title":"Sensitive file access burst detected"}
+{"alertId":26,"detectionId":26,"level":"warn","message":"Security alert created","sessionId":"88f5f1f0-c6b5-4cef-9259-51ba5b01acad","severity":"HIGH","timestamp":"2026-10-15T04:03:16.115Z","title":"Sensitive file access burst detected"}
+{"alertId":27,"detectionId":27,"level":"warn","message":"Security alert created","sessionId":"ef1a753c-73cf-4287-ab57-6a70896cad19","severity":"HIGH","timestamp":"2026-10-15T04:03:18.493Z","title":"Sensitive file access burst detected"}
+=== DECOYDESK DEEP AUDIT ===
+AUTH_INITIAL_RISK=PASS
+{"alertId":28,"detectionId":28,"level":"warn","message":"Security alert created","sessionId":"b2caabf2-1def-465a-9f04-c4e8f5767463","severity":"HIGH","timestamp":"2026-10-15T04:03:41.767Z","title":"File view followed by download"}
+USER_WORKSPACE_OPEN_SEARCH_PREVIEW_DOWNLOAD=PASS
+{"alertId":29,"detectionId":29,"level":"warn","message":"Security alert created","sessionId":"b2caabf2-1def-465a-9f04-c4e8f5767463","severity":"CRITICAL","timestamp":"2026-10-15T04:03:41.794Z","title":"Decoy asset interaction detected"}
+{"alertId":30,"detectionId":30,"level":"warn","message":"Security alert created","sessionId":"b2caabf2-1def-465a-9f04-c4e8f5767463","severity":"CRITICAL","timestamp":"2026-10-15T04:03:41.858Z","title":"Sensitive file access burst detected"}
+USER_SUSPICIOUS_BURST_DETECTION=PASS
+USER_RBAC=PASS
+{"alertId":31,"detectionId":31,"level":"warn","message":"Security alert created","sessionId":"955ba750-3edb-4cef-b4e1-44767b2af811","severity":"HIGH","timestamp":"2026-10-15T04:03:42.063Z","title":"Sensitive file access burst detected"}
+{"alertId":32,"detectionId":32,"level":"warn","message":"Security alert created","sessionId":"955ba750-3edb-4cef-b4e1-44767b2af811","severity":"CRITICAL","timestamp":"2026-10-15T04:03:42.107Z","title":"Decoy asset interaction detected"}
+{"alertId":33,"detectionId":33,"level":"warn","message":"Security alert created","sessionId":"955ba750-3edb-4cef-b4e1-44767b2af811","severity":"CRITICAL","timestamp":"2026-10-15T04:03:42.129Z","title":"Sensitive file download detected"}
+{"alertId":34,"detectionId":34,"level":"warn","message":"Security alert created","sessionId":"955ba750-3edb-4cef-b4e1-44767b2af811","severity":"CRITICAL","timestamp":"2026-10-15T04:03:42.130Z","title":"Decoy file download detected"}
+{"alertId":35,"detectionId":35,"level":"warn","message":"Security alert created","sessionId":"955ba750-3edb-4cef-b4e1-44767b2af811","severity":"CRITICAL","timestamp":"2026-10-15T04:03:42.131Z","title":"File view followed by download"}
+{"alertId":36,"detectionId":36,"level":"warn","message":"Security alert created","sessionId":"955ba750-3edb-4cef-b4e1-44767b2af811","severity":"CRITICAL","timestamp":"2026-10-15T04:03:42.150Z","title":"Deception portal interaction detected"}
+DETECTION_RISK_POLICY_DECEPTION_ALERT=PASS
+{"alertId":37,"detectionId":37,"level":"warn","message":"Security alert created","sessionId":"dada8fa1-131c-4df1-a925-fc653138d5b0","severity":"MEDIUM","timestamp":"2026-10-15T04:03:42.724Z","title":"Suspicious asset access pattern detected"}
+{"alertId":38,"detectionId":38,"level":"warn","message":"Security alert created","sessionId":"dada8fa1-131c-4df1-a925-fc653138d5b0","severity":"HIGH","timestamp":"2026-10-15T04:03:42.749Z","title":"Suspicious asset access pattern detected"}
+ADMIN_SCENARIO_DETECTIONS=["PRIVILEGE_ABUSE_ATTEMPT","CREDENTIAL_ACCESS_BURST"]
+ADMIN_SOC_SCENARIOS_TRIAGE_INVESTIGATION_REPLAY_MITRE_REPORTS=PASS
+ADMIN_RBAC=PASS
+ADMIN_RBAC_ROLE_RULE_POLICY_SESSION_USER_AUDIT=PASS
+SQLITE_SCHEMA_FOREIGN_KEYS_PERSISTENCE=PASS
+AUDIT_COUNTS={"users":7,"sessions":7,"events":23,"detections":11,"alerts":11,"auditLogs":328}
+DEEP_AUDIT_GATE=PASS
+ACCEPTANCE_DEEP_AUDIT=PASS
+[36mvite v8.3.2 [32mbuilding client environment for production...[36m[39m
+transforming...
+✓ 92 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                                  0.81 kB │ gzip:  0.45 kB
+dist/assets/index-D2XBW5cG.css                  87.46 kB │ gzip: 14.92 kB
+dist/assets/dashboardUtils-MBMiZNou.js           0.06 kB │ gzip:  0.08 kB
+dist/assets/MitrePanel-tolbxgmi.js               3.29 kB │ gzip:  1.22 kB
+dist/assets/ReplayPanel-BFWy0FrO.js              4.26 kB │ gzip:  1.52 kB
+dist/assets/SessionMonitor-BhTH3MKK.js           5.56 kB │ gzip:  1.95 kB
+dist/assets/SecurityTools-C3axqzp6.js           12.16 kB │ gzip:  3.84 kB
+dist/assets/SecurityInvestigation-DWeF1Wst.js   12.24 kB │ gzip:  3.47 kB
+dist/assets/Dashboard-I0RpGgYB.js               12.83 kB │ gzip:  3.75 kB
+dist/assets/UserPortal-ClmqI4Qr.js              22.74 kB │ gzip:  6.10 kB
+dist/assets/AdminConsole-Bpst-T3R.js            26.85 kB │ gzip:  6.49 kB
+dist/assets/WorkspaceExplorer-CjeZafUf.js       27.37 kB │ gzip:  6.92 kB
+dist/assets/DashboardPrimitives-I6jp-9tT.js    174.28 kB │ gzip: 60.23 kB
+dist/assets/index-C-sFB8Hy.js                  298.39 kB │ gzip: 94.42 kB
+
+[32m✓ built in 666ms[39m
+
+=== DECOYDESK ELECTRON E2E ===
+[backend]
+[backend] DecoyDesk backend running on http://127.0.0.1:5187
+E2E_RENDERER_LOCATION={"href":"decoydesk://app/index.html","origin":"decoydesk://app"}
+E2E_API_HEALTH_PROBE={"status":200,"body":"{\"status\":\"ok\",\"message\":\"DecoyDesk backend is running\",\"database\":\"ok\"}"}
+[backend] {"alertId":7,"detectionId":7,"level":"warn","message":"Security alert created","sessionId":"2e10840f-7684-40a2-b937-6c0a3278a0c6","severity":"HIGH","timestamp":"2026-10-15T04:03:51.290Z","title":"Sensitive file access burst detected"}
+E2E_USER_CATALOG_STABLE=PASS count=17
+E2E_USER=PASS
+E2E_RENDERER_LOCATION={"href":"decoydesk://app/index.html","origin":"decoydesk://app"}
+E2E_API_HEALTH_PROBE={"status":200,"body":"{\"status\":\"ok\",\"message\":\"DecoyDesk backend is running\",\"database\":\"ok\"}"}
+E2E_ADMIN_DASHBOARD=PASS {"metricLabels":["Active sessions","Open alerts","High-risk sessions","Detections · 24h"],"alertPanel":true,"riskPanel":true,"removedLegacySections":true}
+E2E_ADMIN=PASS
+E2E_RENDERER_LOCATION={"href":"decoydesk://app/index.html","origin":"decoydesk://app"}
+E2E_API_HEALTH_PROBE={"status":200,"body":"{\"status\":\"ok\",\"message\":\"DecoyDesk backend is running\",\"database\":\"ok\"}"}
+E2E_ADMIN_FILE_PREVIEW=PASS {"open":true,"title":"Payroll.xlsx","contentLength":1014,"formatBody":true}
+E2E_ADMIN_PREVIEW_CLOSE_CLICKED
+E2E_ADMIN_PREVIEW_CLOSED
+E2E_ADMIN_LIGHT_CONTRAST=PASS headings=7
+E2E_ADMIN_DARK_CONTRAST=PASS headings=7
+E2E_ADMIN_LIGHT_CONTRAST=PASS headings=7
+E2E_ADMIN=PASS
+E2E_RENDERER_ERRORS=0
+E2E_GATE=PASS
+[backend:err] ◇ injected env (0) from .env
+ACCEPTANCE_ELECTRON_E2E=PASS
+[36mvite v8.3.2 [32mbuilding client environment for production...[36m[39m
+transforming...
+✓ 92 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                                  0.81 kB │ gzip:  0.45 kB
+dist/assets/index-D2XBW5cG.css                  87.46 kB │ gzip: 14.92 kB
+dist/assets/dashboardUtils-MBMiZNou.js           0.06 kB │ gzip:  0.08 kB
+dist/assets/MitrePanel-tolbxgmi.js               3.29 kB │ gzip:  1.22 kB
+dist/assets/ReplayPanel-BFWy0FrO.js              4.26 kB │ gzip:  1.52 kB
+dist/assets/SessionMonitor-BhTH3MKK.js           5.56 kB │ gzip:  1.95 kB
+dist/assets/SecurityTools-C3axqzp6.js           12.16 kB │ gzip:  3.84 kB
+dist/assets/SecurityInvestigation-DWeF1Wst.js   12.24 kB │ gzip:  3.47 kB
+dist/assets/Dashboard-I0RpGgYB.js               12.83 kB │ gzip:  3.75 kB
+dist/assets/UserPortal-ClmqI4Qr.js              22.74 kB │ gzip:  6.10 kB
+dist/assets/AdminConsole-Bpst-T3R.js            26.85 kB │ gzip:  6.49 kB
+dist/assets/WorkspaceExplorer-CjeZafUf.js       27.37 kB │ gzip:  6.92 kB
+dist/assets/DashboardPrimitives-I6jp-9tT.js    174.28 kB │ gzip: 60.23 kB
+dist/assets/index-C-sFB8Hy.js                  298.39 kB │ gzip: 94.42 kB
+
+[32m✓ built in 736ms[39m
+
+ACCEPTANCE_GATE=PASS

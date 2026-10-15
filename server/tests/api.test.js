@@ -110,9 +110,17 @@ describe('DecoyDesk API', () => {
 
       const loginData = await login(user.username, password)
 
-      expect(loginData.session.riskScore).toBeGreaterThanOrEqual(35)
-      expect(loginData.session.riskLevel).toBe('MEDIUM')
-      expect(loginData.session.mode).toBe('MONITORED')
+      expect(loginData.session).not.toHaveProperty('riskScore')
+      expect(loginData.session).not.toHaveProperty('riskLevel')
+      expect(loginData.session).not.toHaveProperty('mode')
+
+      const storedSession = db
+        .prepare('SELECT risk_score, risk_level, mode FROM sessions WHERE id = ?')
+        .get(loginData.session.id)
+
+      expect(storedSession.risk_score).toBeGreaterThanOrEqual(35)
+      expect(storedSession.risk_level).toBe('MEDIUM')
+      expect(storedSession.mode).toBe('MONITORED')
     } finally {
       db.prepare('DELETE FROM users WHERE id = ?').run(user.id)
     }
@@ -132,8 +140,10 @@ describe('DecoyDesk API', () => {
 
       const workspace = await request(app).get('/api/workspace').set(auth)
       expect(workspace.status).toBe(200)
-      expect(workspace.body.workspaceType).toBe('NORMAL')
+      expect(workspace.body.title).toBe('My Workspace')
       expect(workspace.body.assets.length).toBeGreaterThan(0)
+      expect(workspace.body).not.toHaveProperty('workspaceType')
+      expect(workspace.body).not.toHaveProperty('safety')
 
       const firstOpen = await request(app).post('/api/workspace/open').set(auth)
       expect(firstOpen.status).toBe(201)
@@ -159,13 +169,17 @@ describe('DecoyDesk API', () => {
 
       expect(opened.status).toBe(201)
       expect(opened.body.asset.id).toBe(assetId)
+      expect(opened.body.asset).not.toHaveProperty('sensitivity')
+      expect(opened.body.asset).not.toHaveProperty('workspace_type')
+      expect(opened.body.asset).not.toHaveProperty('data_reference')
       expect(opened.body.preview).toEqual(
         expect.objectContaining({
           format: expect.any(String),
-          banner: expect.stringMatching(/SYNTHETIC/),
         })
       )
-      expect(opened.body.event.event_type).toBe('ASSET_VIEW')
+      expect(opened.body.preview.banner).toBeUndefined()
+      expect(opened.body.event).toBeUndefined()
+      expect(opened.body.pipeline).toBeUndefined()
     } finally {
       db.prepare('DELETE FROM users WHERE id = ?').run(user.id)
     }
@@ -184,15 +198,29 @@ describe('DecoyDesk API', () => {
       const auth = { Authorization: 'Bearer ' + loginData.token }
 
       const workspace = await request(app).get('/api/workspace').set(auth)
-      const asset = workspace.body.assets[0]
+      const asset = workspace.body.assets.find((item) => item.name === 'Payroll.xlsx')
+      expect(asset).toBeTruthy()
 
       const downloaded = await request(app)
         .post('/api/workspace/assets/' + asset.id + '/download')
         .set(auth)
 
       expect(downloaded.status).toBe(201)
-      expect(downloaded.body.event.event_type).toBe('ASSET_DOWNLOAD')
-      expect(downloaded.body.download.synthetic).toBe(true)
+      expect(downloaded.body.download.completed).toBe(true)
+      expect(downloaded.body.download.filename).toBe('Payroll.xlsx')
+      expect(downloaded.body.download.contentType).toBe(
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+      )
+      expect(downloaded.body.download.contentBase64).toBeTruthy()
+      expect(downloaded.body.download.sizeBytes).toBeGreaterThan(500)
+      expect(
+        Buffer.from(downloaded.body.download.contentBase64, 'base64')
+          .subarray(0, 4)
+          .toString('hex')
+      ).toBe('504b0304')
+      expect(downloaded.body.event).toBeUndefined()
+      expect(downloaded.body.pipeline).toBeUndefined()
+      expect(downloaded.body.preview.banner).toBeUndefined()
 
       const searched = await request(app)
         .post('/api/workspace/search')
@@ -201,9 +229,9 @@ describe('DecoyDesk API', () => {
 
       expect(searched.status).toBe(200)
       expect(searched.body.resultCount).toBeGreaterThan(0)
-      expect(searched.body.assets.some((item) => item.id === asset.id)).toBe(
-        true
-      )
+      expect(
+        searched.body.assets.some((item) => item.name === asset.name)
+      ).toBe(true)
     } finally {
       db.prepare('DELETE FROM users WHERE id = ?').run(user.id)
     }
@@ -223,7 +251,7 @@ describe('DecoyDesk API', () => {
 
       const workspace = await request(app).get('/api/workspace').set(auth)
       expect(workspace.status).toBe(200)
-      expect(workspace.body.workspaceType).toBe('NORMAL')
+      expect(workspace.body.title).toBe('My Workspace')
 
       const assets = workspace.body.assets.slice(0, 5)
       expect(assets).toHaveLength(5)
@@ -237,23 +265,23 @@ describe('DecoyDesk API', () => {
       }
 
       const dashboard = await request(app).get('/api/dashboard').set(auth)
-      expect(dashboard.status).toBe(200)
-      expect(dashboard.body.session.risk_level).toBe('HIGH')
-      expect(dashboard.body.session.mode).toBe('DECEPTION')
+      expect(dashboard.status).toBe(403)
 
       const decoyWorkspace = await request(app).get('/api/workspace').set(auth)
 
       expect(decoyWorkspace.status).toBe(200)
-      expect(decoyWorkspace.body.workspaceType).toBe('DECOY')
+      expect(decoyWorkspace.body.title).toBe('My Workspace')
       expect(decoyWorkspace.body.assets.length).toBeGreaterThan(0)
-      expect(decoyWorkspace.body.banner).toMatch(/deception mode/i)
+      expect(decoyWorkspace.body).not.toHaveProperty('workspaceType')
+      expect(decoyWorkspace.body).not.toHaveProperty('banner')
 
       const portal = await request(app)
         .post('/api/workspace/decoy-portal/interact')
         .set(auth)
 
       expect(portal.status).toBe(201)
-      expect(portal.body.event.event_type).toBe('USER_ACTION')
+      expect(portal.body.event).toBeUndefined()
+      expect(portal.body.pipeline).toBeUndefined()
     } finally {
       db.prepare('DELETE FROM users WHERE id = ?').run(user.id)
     }
@@ -264,7 +292,7 @@ describe('DecoyDesk API', () => {
     const analyst = await createUser({
       username: unique('jest_portal_analyst'),
       password,
-      role: 'ANALYST',
+      role: 'ADMIN',
     })
 
     try {
@@ -336,7 +364,7 @@ describe('DecoyDesk API', () => {
     const analyst = await createUser({
       username: unique('jest_role_analyst'),
       password,
-      role: 'ANALYST',
+      role: 'ADMIN',
     })
     const admin = await createUser({
       username: unique('jest_role_admin'),
@@ -351,12 +379,18 @@ describe('DecoyDesk API', () => {
         .set('Authorization', 'Bearer ' + analystLogin.token)
 
       expect(analystDashboard.status).toBe(200)
-      expect(analystDashboard.body.role).toBe('ANALYST')
+      expect(analystDashboard.body.role).toBe('ADMIN')
       expect(analystDashboard.body.scope).toBe('SECURITY_OPERATIONS')
       expect(analystDashboard.body.global.activeSessions).toEqual(
         expect.any(Number)
       )
-      expect(analystDashboard.body.admin).toBeNull()
+      expect(analystDashboard.body.admin).toEqual(
+        expect.objectContaining({
+          totalUsers: expect.any(Number),
+          activeUsers: expect.any(Number),
+          enabledRules: expect.any(Number),
+        })
+      )
 
       const adminLogin = await login(admin.username, password)
       const adminDashboard = await request(app)
@@ -372,12 +406,12 @@ describe('DecoyDesk API', () => {
     }
   })
 
-  test('ANALYST can inspect another session without gaining admin access', async () => {
+  test('ADMIN can inspect another session without gaining admin access', async () => {
     const password = 'Test_' + crypto.randomBytes(10).toString('hex')
     const analyst = await createUser({
       username: unique('jest_scope_analyst'),
       password,
-      role: 'ANALYST',
+      role: 'ADMIN',
     })
     const victim = await createUser({
       username: unique('jest_scope_user'),
@@ -468,17 +502,17 @@ describe('DecoyDesk API', () => {
       const roleChange = await request(app)
         .patch('/api/admin/users/' + user.id + '/role')
         .set(adminAuth)
-        .send({ role: 'ANALYST' })
+        .send({ role: 'ADMIN' })
 
       expect(roleChange.status).toBe(200)
-      expect(roleChange.body.user.role).toBe('ANALYST')
+      expect(roleChange.body.user.role).toBe('ADMIN')
 
       const meAfterRoleChange = await request(app)
         .get('/api/auth/me')
         .set('Authorization', 'Bearer ' + userLogin.token)
 
       expect(meAfterRoleChange.status).toBe(200)
-      expect(meAfterRoleChange.body.user.role).toBe('ANALYST')
+      expect(meAfterRoleChange.body.user.role).toBe('ADMIN')
 
       const disabled = await request(app)
         .patch('/api/admin/users/' + user.id + '/status')
@@ -499,16 +533,16 @@ describe('DecoyDesk API', () => {
     }
   })
 
-  test('RBAC denies analyst access to admin endpoint', async () => {
+  test('RBAC denies USER access to admin endpoint', async () => {
     const password = 'Test_' + crypto.randomBytes(10).toString('hex')
-    const analyst = await createUser({
-      username: unique('jest_analyst'),
+    const user = await createUser({
+      username: unique('jest_user_denied_admin'),
       password,
-      role: 'ANALYST',
+      role: 'USER',
     })
 
     try {
-      const loginData = await login(analyst.username, password)
+      const loginData = await login(user.username, password)
       const response = await request(app)
         .get('/api/admin/users')
         .set('Authorization', 'Bearer ' + loginData.token)
@@ -516,7 +550,7 @@ describe('DecoyDesk API', () => {
       expect(response.status).toBe(403)
       expect(response.body.message).toMatch(/not authorized/i)
     } finally {
-      db.prepare('DELETE FROM users WHERE id = ?').run(analyst.id)
+      db.prepare('DELETE FROM users WHERE id = ?').run(user.id)
     }
   })
 

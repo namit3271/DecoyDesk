@@ -28,13 +28,13 @@ async function main() {
     cleanUser = await createUser({
       username: 'risk_clean_' + suffix,
       password: cleanPassword,
-      role: 'USER',
+      role: 'ADMIN',
     })
 
     contextUser = await createUser({
       username: 'risk_context_' + suffix,
       password: contextPassword,
-      role: 'USER',
+      role: 'ADMIN',
     })
 
     const cleanLogin = await login(baseUrl, cleanUser.username, cleanPassword)

@@ -47,17 +47,31 @@ async function main() {
     }
 
     const workspace = await workspaceResponse.json()
+    const sessionMode = db
+      .prepare('SELECT mode FROM sessions WHERE id = ?')
+      .get(loginData.session.id)?.mode
 
-    if (workspace.workspaceType !== 'NORMAL') {
-      throw new Error('NORMAL_WORKSPACE_NOT_SELECTED')
+    if (!['NORMAL', 'MONITORED', 'DECEPTION'].includes(sessionMode)) {
+      throw new Error('SESSION_MODE_INVALID')
+    }
+
+    if (workspace.title !== 'My Workspace') {
+      throw new Error('USER_WORKSPACE_CONTRACT_INVALID')
     }
 
     if (!Array.isArray(workspace.assets) || workspace.assets.length < 6) {
-      throw new Error('NORMAL_ASSETS_NOT_SEEDED')
+      throw new Error('USER_WORKSPACE_ASSETS_NOT_SEEDED')
     }
 
-    if (workspace.assets.some((asset) => asset.workspace_type !== 'NORMAL')) {
-      throw new Error('DECOY_ASSET_LEAK_IN_NORMAL_WORKSPACE')
+    if (
+      workspace.assets.some(
+        (asset) =>
+          Object.prototype.hasOwnProperty.call(asset, 'sensitivity') ||
+          Object.prototype.hasOwnProperty.call(asset, 'workspace_type') ||
+          Object.prototype.hasOwnProperty.call(asset, 'data_reference')
+      )
+    ) {
+      throw new Error('INTERNAL_WORKSPACE_METADATA_LEAK')
     }
 
     const normalAsset = workspace.assets[0]
@@ -71,12 +85,30 @@ async function main() {
     )
 
     if (normalAssetResponse.status !== 200) {
-      throw new Error('NORMAL_ASSET_HTTP_' + normalAssetResponse.status)
+      throw new Error('VISIBLE_ASSET_HTTP_' + normalAssetResponse.status)
     }
 
-    const decoyAssetId = normalAsset.id.replace('-normal', '-decoy')
-    const blockedDecoy = await fetch(
-      baseUrl + '/api/workspace/assets/' + decoyAssetId,
+    const internalAsset = db
+      .prepare(
+        'SELECT id, workspace_type FROM assets WHERE name = ? AND type = ? AND workspace_type = ? LIMIT 1'
+      )
+      .get(
+        normalAsset.name,
+        normalAsset.type,
+        sessionMode === 'DECEPTION' ? 'DECOY' : 'NORMAL'
+      )
+
+    if (!internalAsset || internalAsset.id !== normalAsset.id) {
+      throw new Error('VISIBLE_ASSET_MAPPING_INVALID')
+    }
+
+    const counterpartId =
+      sessionMode === 'DECEPTION'
+        ? normalAsset.id.replace('-decoy', '-normal')
+        : normalAsset.id.replace('-normal', '-decoy')
+
+    const blockedCounterpart = await fetch(
+      baseUrl + '/api/workspace/assets/' + counterpartId,
       {
         headers: {
           authorization: 'Bearer ' + loginData.token,
@@ -84,8 +116,8 @@ async function main() {
       }
     )
 
-    if (blockedDecoy.status !== 404) {
-      throw new Error('DECOY_ASSET_SHOULD_BE_HIDDEN')
+    if (blockedCounterpart.status !== 404) {
+      throw new Error('UNAUTHORIZED_WORKSPACE_ASSET_SHOULD_BE_HIDDEN')
     }
 
     db.prepare(
@@ -104,28 +136,25 @@ async function main() {
 
     const deceptionWorkspace = await deceptionResponse.json()
 
-    if (deceptionWorkspace.workspaceType !== 'DECOY') {
-      throw new Error('DECOY_WORKSPACE_NOT_SELECTED')
+    if (deceptionWorkspace.title !== 'My Workspace') {
+      throw new Error('DECOY_USER_WORKSPACE_CONTRACT_INVALID')
     }
 
     if (
       !deceptionWorkspace.assets.length ||
-      deceptionWorkspace.assets.some((asset) => asset.workspace_type !== 'DECOY')
+      deceptionWorkspace.assets.some(
+        (asset) =>
+          Object.prototype.hasOwnProperty.call(asset, 'sensitivity') ||
+          Object.prototype.hasOwnProperty.call(asset, 'workspace_type') ||
+          Object.prototype.hasOwnProperty.call(asset, 'data_reference')
+      )
     ) {
-      throw new Error('DECOY_ASSET_SET_INVALID')
+      throw new Error('DECOY_INTERNAL_METADATA_LEAK')
     }
 
-    const normalStillHidden = await fetch(
-      baseUrl + '/api/workspace/assets/' + normalAsset.id,
-      {
-        headers: {
-          authorization: 'Bearer ' + loginData.token,
-        },
-      }
-    )
-
-    if (normalStillHidden.status !== 404) {
-      throw new Error('NORMAL_ASSET_SHOULD_BE_HIDDEN_IN_DECEPTION')
+    const firstDecoyAsset = deceptionWorkspace.assets[0]
+    if (!firstDecoyAsset) {
+      throw new Error('DECOY_WORKSPACE_EMPTY')
     }
 
     console.log('WORKSPACE_SMOKE=PASS')

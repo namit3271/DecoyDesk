@@ -13,6 +13,16 @@ const TYPE_META = {
     label: 'PDF',
     accent: 'text-rose-300 border-rose-900/50 bg-rose-950/20',
   },
+  DOCX: {
+    icon: 'W',
+    label: 'Word document',
+    accent: 'text-blue-300 border-blue-900/50 bg-blue-950/20',
+  },
+  PPTX: {
+    icon: 'P',
+    label: 'PowerPoint',
+    accent: 'text-orange-300 border-orange-900/50 bg-orange-950/20',
+  },
   TEXT: {
     icon: '≡',
     label: 'Text',
@@ -157,25 +167,23 @@ function WorkspaceExplorer({ workspace, onRefresh }) {
         '/api/workspace/assets/' + asset.id + '/download'
       )
 
-      const preview = response.data.preview || {}
-      const extension =
-        asset.type === 'SPREADSHEET'
-          ? 'csv'
-          : asset.type === 'TEXT'
-            ? 'txt'
-            : 'txt'
-
-      const content = buildSyntheticDownload(asset, preview)
-      const blob = new Blob([content], { type: 'text/plain;charset=utf-8' })
+      const download = response.data.download || {}
+      const bytes = download.contentBase64
+        ? Uint8Array.from(atob(download.contentBase64), (character) => character.charCodeAt(0))
+        : new TextEncoder().encode('')
+      const blob = new Blob([bytes], {
+        type: download.contentType || 'application/octet-stream',
+      })
       const url = URL.createObjectURL(blob)
       const anchor = document.createElement('a')
       anchor.href = url
-      anchor.download =
-        asset.name.replace(/\.[^.]+$/, '') + '-synthetic-copy.' + extension
+      anchor.download = download.filename || asset.name
+      document.body.appendChild(anchor)
       anchor.click()
-      URL.revokeObjectURL(url)
+      anchor.remove()
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000)
 
-      setMessage('Synthetic copy downloaded. The download event was recorded.')
+      setMessage('Downloaded ' + (download.filename || asset.name) + '; the access event was recorded.')
       await onRefresh()
     } catch (error) {
       setMessage(
@@ -244,10 +252,12 @@ function WorkspaceExplorer({ workspace, onRefresh }) {
             className="rounded-2xl border border-slate-800 bg-slate-950 px-4 py-3.5 text-sm text-white outline-none"
           >
             <option value="ALL">All file types</option>
-            <option value="SPREADSHEET">Spreadsheets</option>
-            <option value="PDF">PDF</option>
-            <option value="TEXT">Text</option>
-            <option value="ARCHIVE">Archives</option>
+            <option value="SPREADSHEET">Excel workbooks</option>
+            <option value="PDF">PDF documents</option>
+            <option value="DOCX">Word documents</option>
+            <option value="PPTX">PowerPoint decks</option>
+            <option value="TEXT">Text files</option>
+            <option value="ARCHIVE">ZIP archives</option>
           </select>
         </div>
 
@@ -396,8 +406,8 @@ function FileCard({ asset, loading, onOpen, onDownload }) {
         <h3 className="mt-2 truncate text-base font-black text-white">
           {asset.name}
         </h3>
-        <p className="mt-2 text-xs leading-5 text-slate-500">
-          Application-level synthetic resource
+        <p className="mt-2 min-h-10 text-xs leading-5 text-slate-400">
+          {getAdminFileDescription(asset)}
         </p>
 
         <div className="mt-5 grid grid-cols-2 gap-2 text-xs">
@@ -413,22 +423,22 @@ function FileCard({ asset, loading, onOpen, onDownload }) {
           </div>
         </div>
 
-        <div className="mt-5 grid grid-cols-[1fr_auto] gap-2">
+        <div className="mt-5 grid grid-cols-2 gap-2">
           <button
             type="button"
             onClick={onOpen}
             disabled={loading}
-            className="rounded-xl bg-cyan-500 px-4 py-2.5 text-sm font-black text-slate-950 transition hover:bg-cyan-400 disabled:cursor-not-allowed disabled:opacity-60"
+            className="rounded-xl bg-cyan-500 px-3 py-2.5 text-sm font-black text-slate-950 transition hover:bg-cyan-400 disabled:cursor-not-allowed disabled:opacity-60"
           >
             {loading ? 'Opening…' : 'Open file'}
           </button>
           <button
             type="button"
             onClick={onDownload}
-            className="rounded-xl border border-slate-700 px-3 py-2.5 text-xs font-bold text-slate-300 transition hover:bg-slate-800 hover:text-white"
-            title="Download synthetic copy"
+            className="rounded-xl border border-slate-700 px-3 py-2.5 text-sm font-black text-slate-300 transition hover:bg-slate-800 hover:text-white"
+            title="Download in the file's original format; this creates a separate download security event"
           >
-            ↓
+            Download
           </button>
         </div>
         <p className="mt-2 text-[10px] text-slate-700">
@@ -437,6 +447,37 @@ function FileCard({ asset, loading, onOpen, onDownload }) {
       </div>
     </article>
   )
+}
+
+function getAdminFileDescription(asset) {
+  const name = String(asset?.name || '').toLowerCase()
+  const descriptions = {
+    'payroll.xlsx': 'September payroll register with deductions and net pay',
+    'employee_list.xlsx': 'People Operations directory with roles and office assignments',
+    'financial_report.pdf': 'Quarterly revenue, operating cost and receivables review',
+    'project_report.pdf': 'Release status, dependencies and owner actions',
+    'credentials.txt': 'Service-account notes and vault references',
+    'backup_documents.zip': 'Project records and supporting working documents',
+    'access_log.txt': 'Timestamped gateway access and activity records',
+    'api_configuration.txt': 'Staging endpoint, retry policy and client settings',
+    'backup_manifest.zip': 'Inventory, retention and recovery checklist archive',
+    'client_contracts.docx': 'Service agreement, renewal terms and review record',
+    'compliance_report.pdf': 'Control sample, exceptions and owner follow-ups',
+    'incident_report.pdf': 'Incident timeline, resolution and corrective actions',
+    'network_architecture.pptx': 'Architecture slides covering traffic, segmentation and recovery',
+    'project_timeline.xlsx': 'Release milestones, owners, dependencies and due dates',
+    'quarterly_budget.xlsx': 'Budget versus actual spend by cost centre',
+    'system_inventory.xlsx': 'Hardware inventory with sites, audit dates and status',
+    'vendor_list.xlsx': 'Approved suppliers, service owners and renewal dates',
+  }
+  return descriptions[name] || ({
+    SPREADSHEET: 'Business register with owners, dates and status',
+    PDF: 'Report with supporting notes and review details',
+    DOCX: 'Formatted business document for internal review',
+    PPTX: 'Presentation with key points and follow-up actions',
+    TEXT: 'Configuration notes and operational records',
+    ARCHIVE: 'Archive of related operational documents',
+  }[asset.type] || 'Working document')
 }
 
 function FileViewer({ asset, onClose, onDownload }) {
@@ -473,7 +514,7 @@ function FileViewer({ asset, onClose, onDownload }) {
                 onClick={onDownload}
                 className="rounded-xl border border-cyan-800 bg-cyan-950/20 px-4 py-2.5 text-xs font-black text-cyan-300 hover:bg-cyan-950/40"
               >
-                Download synthetic copy
+                Download file
               </button>
               <button
                 type="button"
@@ -488,16 +529,16 @@ function FileViewer({ asset, onClose, onDownload }) {
 
         <div className="min-h-0 flex-1 overflow-auto bg-slate-100 p-4 sm:p-8">
           {preview?.format === 'SPREADSHEET' && (
-            <SpreadsheetPreview columns={preview.columns} rows={preview.rows} />
+            <SpreadsheetPreview title={preview.title} subtitle={preview.subtitle} metadata={preview.metadata} columns={preview.columns} rows={preview.rows} footer={preview.footer} />
           )}
           {preview?.format === 'DOCUMENT' && (
-            <DocumentPreview
-              title={preview.title}
-              paragraphs={preview.paragraphs}
-            />
+            <DocumentPreview title={preview.title} subtitle={preview.subtitle} metadata={preview.metadata} sections={preview.sections} paragraphs={preview.paragraphs} columns={preview.columns} rows={preview.rows} tableTitle={preview.tableTitle} footer={preview.footer} />
+          )}
+          {preview?.format === 'PRESENTATION' && (
+            <PresentationPreview title={preview.title} subtitle={preview.subtitle} metadata={preview.metadata} slides={preview.slides} />
           )}
           {preview?.format === 'TEXT' && (
-            <TextPreview content={preview.content} />
+            <TextPreview title={preview.title || asset.name} content={preview.content} />
           )}
           {preview?.format === 'ARCHIVE' && (
             <ArchivePreview entries={preview.entries} />
@@ -520,134 +561,91 @@ function FileViewer({ asset, onClose, onDownload }) {
   )
 }
 
-function SpreadsheetPreview({ columns, rows }) {
+function SpreadsheetPreview({ title, subtitle, metadata, columns, rows, footer }) {
   return (
-    <div className="mx-auto max-w-5xl overflow-auto rounded-2xl border border-slate-300 bg-white shadow-xl">
-      <div className="border-b border-slate-200 bg-slate-50 px-5 py-4">
-        <p className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-500">
-          Spreadsheet preview
-        </p>
-        <p className="mt-1 text-sm font-bold text-slate-800">
-          Synthetic business data
-        </p>
+    <div className="mx-auto max-w-6xl overflow-hidden rounded-xl border border-slate-300 bg-white shadow-xl">
+      <div className="border-b border-slate-200 bg-slate-50 px-5 py-5">
+        <div className="flex flex-wrap items-center gap-2 text-[10px] font-bold uppercase tracking-wide text-emerald-700">
+          <span className="rounded border border-emerald-300 bg-emerald-50 px-2 py-1">Excel workbook</span>
+          <span>{rows?.length || 0} records</span>
+        </div>
+        <h3 className="mt-3 text-2xl font-black text-slate-900">{title || 'Workbook'}</h3>
+        {subtitle && <p className="mt-1 text-sm text-slate-500">{subtitle}</p>}
+        {metadata && <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2">{Object.entries(metadata).map(([key, value]) => <p key={key} className="text-xs text-slate-500"><span className="font-bold">{key.replace(/([A-Z])/g, ' $1')}:</span> {value}</p>)}</div>}
       </div>
-      <table className="min-w-full text-left text-sm">
-        <thead className="bg-slate-900 text-xs uppercase tracking-wide text-slate-300">
-          <tr>
-            {columns.map((column) => (
-              <th key={column} className="whitespace-nowrap px-4 py-3">
-                {column}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row, index) => (
-            <tr key={index} className="border-t border-slate-200 bg-white">
-              {row.map((cell, cellIndex) => (
-                <td
-                  key={cellIndex}
-                  className="whitespace-nowrap px-4 py-3 text-slate-700"
-                >
-                  {cell}
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <div className="overflow-auto">
+        <table className="min-w-full text-left text-sm">
+          <thead className="bg-slate-900 text-xs uppercase tracking-wide text-slate-300">
+            <tr>{columns?.map((column) => <th key={column} className="whitespace-nowrap px-4 py-3">{column}</th>)}</tr>
+          </thead>
+          <tbody>{(rows || []).map((row, index) => <tr key={index} className={`border-t border-slate-200 ${index % 2 ? 'bg-slate-50' : 'bg-white'}`}>{row.map((cell, cellIndex) => <td key={cellIndex} className="whitespace-nowrap px-4 py-3 text-slate-700">{cell}</td>)}</tr>)}</tbody>
+        </table>
+      </div>
+      {footer && <div className="border-t border-slate-200 px-5 py-3 text-xs text-slate-500">{footer}</div>}
     </div>
   )
 }
 
-function DocumentPreview({ title, paragraphs }) {
+function DocumentPreview({ title, subtitle, metadata, sections, paragraphs, columns, rows, tableTitle, footer }) {
   return (
-    <article className="mx-auto max-w-3xl rounded-2xl border border-slate-200 bg-white p-8 text-slate-900 shadow-xl sm:p-12">
-      <p className="text-[10px] font-black uppercase tracking-[0.3em] text-slate-400">
-        Synthetic document
-      </p>
-      <h3 className="mt-4 text-3xl font-black leading-tight">{title}</h3>
-      <div className="mt-8 space-y-6 text-sm leading-8 text-slate-700">
-        {paragraphs.map((paragraph) => (
-          <p key={paragraph}>{paragraph}</p>
-        ))}
+    <article className="mx-auto max-w-4xl rounded-md border border-slate-200 bg-white px-8 py-10 text-slate-900 shadow-xl sm:px-12 sm:py-14">
+      <header className="border-b-2 border-slate-200 pb-5">
+        <p className="text-[10px] font-black uppercase tracking-[0.22em] text-blue-700">Business document</p>
+        <h3 className="mt-3 text-3xl font-black leading-tight">{title}</h3>
+        {subtitle && <p className="mt-2 text-sm text-slate-500">{subtitle}</p>}
+        {metadata && <dl className="mt-5 grid gap-x-6 gap-y-2 sm:grid-cols-2">{Object.entries(metadata).map(([key, value]) => <div key={key} className="flex gap-2 text-xs"><dt className="min-w-28 font-bold text-slate-500">{key.replace(/([A-Z])/g, ' $1')}</dt><dd className="text-slate-700">{value}</dd></div>)}</dl>}
+      </header>
+      <div className="mt-7 space-y-5 text-sm leading-7 text-slate-700">
+        {sections?.map((section, index) => <section key={section.heading || index}>{section.heading && <h4 className="mb-2 text-base font-black text-slate-900">{section.heading}</h4>}{section.text && <p>{section.text}</p>}{section.paragraphs?.map((paragraph) => <p key={paragraph} className="mt-2">{paragraph}</p>)}</section>)}
+        {(paragraphs || []).map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
       </div>
-      <div className="mt-10 border-t border-slate-200 pt-4 text-[10px] font-bold uppercase tracking-[0.18em] text-slate-400">
-        DecoyDesk controlled resource
-      </div>
+      {columns?.length > 0 && rows?.length > 0 && <section className="mt-8"><h4 className="mb-3 text-sm font-black text-slate-900">{tableTitle || 'Supporting schedule'}</h4><div className="overflow-auto"><table className="min-w-full text-left text-xs"><thead className="bg-slate-100 text-slate-700"><tr>{columns.map((column) => <th key={column} className="whitespace-nowrap px-3 py-2">{column}</th>)}</tr></thead><tbody>{rows.map((row, rowIndex) => <tr key={rowIndex} className="border-b border-slate-200">{row.map((cell, cellIndex) => <td key={cellIndex} className="whitespace-nowrap px-3 py-2">{cell}</td>)}</tr>)}</tbody></table></div></section>}
+      {footer && <footer className="mt-10 border-t border-slate-200 pt-4 text-xs text-slate-500">{footer}</footer>}
+      <div className="mt-8 flex justify-between border-t border-slate-200 pt-3 text-[10px] uppercase tracking-wide text-slate-400"><span>Internal circulation</span><span>Document preview</span></div>
     </article>
   )
 }
 
-function TextPreview({ content }) {
+function PresentationPreview({ title, subtitle, metadata, slides }) {
   return (
-    <div className="mx-auto max-w-4xl overflow-hidden rounded-2xl bg-slate-950 shadow-xl">
-      <div className="border-b border-slate-800 px-5 py-4">
-        <p className="text-[10px] font-black uppercase tracking-[0.2em] text-emerald-300">
-          Text file preview
-        </p>
+    <div className="mx-auto max-w-6xl space-y-5">
+      <div className="rounded-xl border border-slate-300 bg-white px-5 py-4 shadow-sm">
+        <p className="text-[10px] font-black uppercase tracking-[0.2em] text-orange-600">PowerPoint presentation</p>
+        <h3 className="mt-2 text-2xl font-black text-slate-950">{title}</h3>
+        {subtitle && <p className="mt-1 text-sm text-slate-500">{subtitle}</p>}
+        {metadata && <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1">{Object.entries(metadata).map(([key, value]) => <p key={key} className="text-xs text-slate-500"><span className="font-bold">{key}:</span> {value}</p>)}</div>}
       </div>
-      <pre className="overflow-auto p-6 text-sm leading-7 text-emerald-300">
-        {content}
-      </pre>
+      <div className="grid gap-5 lg:grid-cols-2">{(slides || []).map((slide, index) => (
+        <article key={slide.title || index} className="aspect-[16/9] overflow-hidden rounded-xl border border-slate-300 bg-white shadow-md">
+          <div className={`h-2 ${index === 0 ? 'bg-blue-950' : 'bg-cyan-700'}`} />
+          <div className="flex h-full flex-col p-6 sm:p-8">
+            <div className="flex items-center justify-between gap-3"><span className="text-[10px] font-bold uppercase tracking-[0.18em] text-slate-400">Operations review</span><span className="text-xs font-bold text-slate-400">{String(index + 1).padStart(2, '0')}</span></div>
+            <h4 className="mt-5 text-xl font-black leading-tight text-slate-950 sm:text-2xl">{slide.title}</h4>
+            <ul className="mt-4 space-y-2 overflow-auto text-sm leading-5 text-slate-700">{(slide.bullets || []).map((bullet) => <li key={bullet} className="flex gap-2"><span className="mt-1 text-cyan-700">•</span><span>{bullet}</span></li>)}</ul>
+            <p className="mt-auto pt-3 text-[10px] uppercase tracking-wide text-slate-400">Platform Engineering • Internal</p>
+          </div>
+        </article>
+      ))}</div>
+    </div>
+  )
+}
+
+function TextPreview({ title, content }) {
+  return (
+    <div className="mx-auto max-w-4xl overflow-hidden rounded-xl border border-slate-700 bg-slate-950 shadow-xl">
+      <div className="flex items-center gap-2 border-b border-slate-800 px-5 py-4"><span className="h-2.5 w-2.5 rounded-full bg-rose-400" /><span className="h-2.5 w-2.5 rounded-full bg-amber-400" /><span className="h-2.5 w-2.5 rounded-full bg-emerald-400" /><span className="ml-2 text-xs font-semibold text-slate-300">{title || 'Text file'}</span></div>
+      <pre className="overflow-auto p-6 text-sm leading-7 text-emerald-300">{content}</pre>
     </div>
   )
 }
 
 function ArchivePreview({ entries }) {
   return (
-    <div className="mx-auto max-w-4xl">
-      <div className="mb-4 rounded-2xl border border-slate-300 bg-white p-5">
-        <p className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-400">
-          Archive manifest
-        </p>
-        <p className="mt-1 text-lg font-black text-slate-900">
-          {entries.length} synthetic entries
-        </p>
-      </div>
-      <div className="grid gap-3 sm:grid-cols-2">
-        {entries.map((entry) => (
-          <div
-            key={entry}
-            className="rounded-2xl border border-slate-300 bg-white p-5 shadow-sm"
-          >
-            <p className="text-sm font-bold text-slate-900">{entry}</p>
-            <p className="mt-1 text-xs text-slate-500">
-              Synthetic archive entry
-            </p>
-          </div>
-        ))}
-      </div>
+    <div className="mx-auto max-w-4xl overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+      <div className="border-b border-slate-200 bg-slate-50 px-5 py-4"><p className="text-xs font-bold uppercase tracking-wide text-slate-500">Archive contents</p><p className="mt-1 text-lg font-black text-slate-900">{entries?.length || 0} items</p></div>
+      <div className="divide-y divide-slate-100">{(entries || []).map((entry) => <div key={entry} className="flex items-center gap-3 px-5 py-4"><span className="flex h-9 w-9 items-center justify-center rounded-lg bg-slate-100 text-sm font-black text-slate-700">{entry.toLowerCase().endsWith('.xlsx') ? 'X' : entry.toLowerCase().endsWith('.pdf') ? 'P' : entry.toLowerCase().endsWith('.docx') ? 'W' : 'T'}</span><div><p className="text-sm font-bold text-slate-900">{entry}</p><p className="mt-0.5 text-xs text-slate-500">File in archive</p></div></div>)}</div>
     </div>
   )
-}
-
-function buildSyntheticDownload(asset, preview) {
-  if (preview.format === 'SPREADSHEET') {
-    return [
-      preview.columns.join(','),
-      ...preview.rows.map((row) =>
-        row
-          .map((cell) => '"' + String(cell).replace(/"/g, '""') + '"')
-          .join(',')
-      ),
-    ].join('\n')
-  }
-
-  if (preview.format === 'DOCUMENT') {
-    return [preview.title, '', ...preview.paragraphs].join('\n\n')
-  }
-
-  if (preview.format === 'TEXT') {
-    return preview.content || ''
-  }
-
-  return [
-    'DecoyDesk synthetic archive manifest',
-    'File: ' + asset.name,
-    '',
-    ...(preview.entries || []),
-  ].join('\n')
 }
 
 function Stat({ label, value }) {

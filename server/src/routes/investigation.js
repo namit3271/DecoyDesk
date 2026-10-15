@@ -9,7 +9,7 @@ const router = express.Router()
 router.get(
   '/',
   authenticateToken,
-  authorizeRoles('ANALYST', 'ADMIN'),
+  authorizeRoles('ADMIN'),
   (req, res) => {
     const sessionId = resolveTargetSessionId(req)
 

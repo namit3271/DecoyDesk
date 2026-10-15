@@ -32,13 +32,21 @@ async function main() {
   const password = 'Audit_' + crypto.randomBytes(12).toString('hex')
   const users = {}
 
-  for (const role of ['USER', 'ANALYST', 'ADMIN']) {
+  for (const role of ['USER', 'ADMIN']) {
     users[role] = await createUser({
       username: unique('audit_' + role.toLowerCase()),
       password,
       role,
     })
   }
+
+  // Keep the SOC investigator's admin identity separate from the admin account
+  // used to exercise risky actions; both are ADMIN in this two-role product.
+  users.INVESTIGATOR = await createUser({
+    username: unique('audit_investigator'),
+    password,
+    role: 'ADMIN',
+  })
 
   users.SECONDARY = await createUser({
     username: unique('audit_secondary'),
@@ -66,7 +74,7 @@ async function main() {
       )
     }
 
-    for (const role of ['USER', 'ANALYST', 'ADMIN', 'SECONDARY']) {
+    for (const role of ['USER', 'ADMIN', 'INVESTIGATOR', 'SECONDARY']) {
       const response = await login(
         role === 'SECONDARY' ? users.SECONDARY.username : users[role].username,
         password
@@ -75,15 +83,20 @@ async function main() {
       sessions[role] = response.body.session
     }
 
-    assert(sessions.USER.riskLevel === 'MEDIUM', 'Initial failed-login risk should be MEDIUM')
-    assert(sessions.USER.mode === 'MONITORED', 'Initial MEDIUM risk should select MONITORED policy')
+    const initialUserSession = db
+      .prepare('SELECT risk_level, mode FROM sessions WHERE id = ?')
+      .get(sessions.USER.id)
+
+    assert(initialUserSession.risk_level === 'MEDIUM', 'Initial failed-login risk should be MEDIUM')
+    assert(initialUserSession.mode === 'MONITORED', 'Initial MEDIUM risk should select MONITORED policy')
     console.log('AUTH_INITIAL_RISK=PASS')
 
     const userAuth = { Authorization: 'Bearer ' + tokens.USER }
-    const analystAuth = { Authorization: 'Bearer ' + tokens.ANALYST }
-    const adminAuth = { Authorization: 'Bearer ' + tokens.ADMIN }
+    // Monitoring/investigation module is ADMIN-only; use its own clean session.
+    const analystAuth = { Authorization: 'Bearer ' + tokens.INVESTIGATOR }
+    let adminAuth = { Authorization: 'Bearer ' + tokens.ADMIN }
 
-    // USER workflow.
+    // USER workflow: workspace-only presentation and stealth.
     const userMe = await expectStatus(
       request(app).get('/api/auth/me').set(userAuth),
       200,
@@ -96,14 +109,23 @@ async function main() {
       201,
       'Workspace open'
     )
-    assert(workspaceOpen.body.event.eventType === undefined || workspaceOpen.body.event.event_type === 'WORKSPACE_OPEN', 'Workspace open event missing')
+    assert(workspaceOpen.body.workspace?.title === 'My Workspace', 'USER workspace title mismatch')
+    assert(!workspaceOpen.body.event, 'USER workspace-open response leaked event telemetry')
+    assert(!workspaceOpen.body.pipeline, 'USER workspace-open response leaked pipeline telemetry')
 
     const workspace = await expectStatus(
       request(app).get('/api/workspace').set(userAuth),
       200,
       'USER workspace'
     )
-    assert(workspace.body.assets.length >= 5, 'Expected at least five synthetic workspace assets')
+    assert(workspace.body.title === 'My Workspace', 'USER workspace contract invalid')
+    assert(workspace.body.assets.length >= 6, 'Expected seeded workspace assets')
+
+    for (const asset of workspace.body.assets) {
+      assert(!Object.prototype.hasOwnProperty.call(asset, 'sensitivity'), 'USER saw asset sensitivity')
+      assert(!Object.prototype.hasOwnProperty.call(asset, 'workspace_type'), 'USER saw workspace type')
+      assert(!Object.prototype.hasOwnProperty.call(asset, 'data_reference'), 'USER saw internal data reference')
+    }
 
     const searchable = await expectStatus(
       request(app)
@@ -114,6 +136,7 @@ async function main() {
       'Workspace search'
     )
     assert(searchable.body.resultCount >= 1, 'Workspace search should find Payroll.xlsx')
+    assert(searchable.body.assets.every((asset) => !asset.sensitivity), 'USER search leaked sensitivity')
 
     const firstAsset = workspace.body.assets[0]
     const assetView = await expectStatus(
@@ -124,15 +147,69 @@ async function main() {
       'Asset open'
     )
     assert(assetView.body.preview && assetView.body.preview.format, 'Asset preview was not returned')
+    assert(!assetView.body.event, 'USER asset-open response leaked event telemetry')
+    assert(!assetView.body.pipeline, 'USER asset-open response leaked pipeline telemetry')
+    const previewText = JSON.stringify(assetView.body.preview)
+    assert(
+      !/DECOY|TRAP|SYNTHETIC|MONITORED|SIMULATED/i.test(previewText),
+      'USER preview leaked deception/tracking markers'
+    )
 
-    console.log('USER_WORKSPACE_OPEN_SEARCH_PREVIEW=PASS')
+    const download = await expectStatus(
+      request(app)
+        .post('/api/workspace/assets/' + firstAsset.id + '/download')
+        .set(userAuth),
+      201,
+      'Asset download'
+    )
+    assert(download.body.download.completed === true, 'USER download did not complete')
+    assert(!download.body.event, 'USER download response leaked event telemetry')
+    assert(!download.body.pipeline, 'USER download response leaked pipeline telemetry')
+
+    console.log('USER_WORKSPACE_OPEN_SEARCH_PREVIEW_DOWNLOAD=PASS')
+
+    // Prove the target USER session creates detection evidence when it actually
+    // performs the suspicious behaviour that the later investigation asserts.
+    const suspiciousAssetNames = [
+      'API_Configuration.txt',
+      'Credentials.txt',
+      'Backup_Documents.zip',
+      'Backup_Manifest.zip',
+      'Financial_Report.pdf',
+    ]
+
+    for (const name of suspiciousAssetNames) {
+      const asset = workspace.body.assets.find((item) => item.name === name)
+      assert(asset, 'Suspicious test asset missing: ' + name)
+
+      await expectStatus(
+        request(app)
+          .post('/api/workspace/assets/' + asset.id + '/open')
+          .set(userAuth),
+        201,
+        'Suspicious USER asset open: ' + name
+      )
+    }
+
+    const userDetectionCount = db
+      .prepare('SELECT COUNT(*) AS count FROM detections WHERE session_id = ?')
+      .get(sessions.USER.id).count
+    assert(userDetectionCount > 0, 'Suspicious USER activity should create detection evidence')
+    console.log('USER_SUSPICIOUS_BURST_DETECTION=PASS')
 
     // USER role isolation.
     const protectedGetEndpoints = [
+      '/api/dashboard',
+      '/api/risk',
+      '/api/policy',
+      '/api/detections',
+      '/api/alerts',
+      '/api/events',
       '/api/analyst/sessions',
       '/api/investigation',
       '/api/replay',
       '/api/mitre',
+      '/api/reports/incident',
       '/api/admin/users',
     ]
 
@@ -149,10 +226,12 @@ async function main() {
     assert(simulatorResponse.status === 403, 'USER must receive 403 from simulator')
     console.log('USER_RBAC=PASS')
 
-    // Trigger sensitive-burst detection using five distinct normal sensitive assets.
-    const sensitiveAssets = workspace.body.assets
-      .filter((asset) => ['MEDIUM', 'HIGH', 'CRITICAL'].includes(asset.sensitivity))
-      .slice(0, 5)
+    // Trigger the security pipeline using the privileged ADMIN session.
+    const sensitiveAssets = db
+      .prepare(
+        "SELECT id, name, type, sensitivity FROM assets WHERE workspace_type = 'NORMAL' AND sensitivity IN ('MEDIUM', 'HIGH', 'CRITICAL') ORDER BY id LIMIT 5"
+      )
+      .all()
 
     assert(sensitiveAssets.length === 5, 'Need five sensitive assets for burst test')
 
@@ -160,22 +239,28 @@ async function main() {
       await expectStatus(
         request(app)
           .post('/api/workspace/assets/' + asset.id + '/open')
-          .set(userAuth),
+          .set(adminAuth),
         201,
         'Sensitive asset open'
       )
     }
 
-    const postBurst = await expectStatus(
-      request(app).get('/api/dashboard').set(userAuth),
+    const analystPostBurst = await expectStatus(
+      request(app).get('/api/dashboard').set(adminAuth),
       200,
-      'USER post-burst dashboard'
+      'ADMIN post-burst dashboard'
     )
-    assert(postBurst.body.session.risk_level === 'CRITICAL', 'Sensitive burst should push this test session to CRITICAL')
-    assert(postBurst.body.session.mode === 'DECEPTION', 'CRITICAL risk must activate DECEPTION mode')
+    assert(
+      analystPostBurst.body.session.risk_level === 'HIGH',
+      'Sensitive burst should push the analyst test session to HIGH'
+    )
+    assert(
+      analystPostBurst.body.session.mode === 'DECEPTION',
+      'HIGH risk must activate DECEPTION mode'
+    )
 
     const decoyWorkspace = await expectStatus(
-      request(app).get('/api/workspace').set(userAuth),
+      request(app).get('/api/workspace').set(adminAuth),
       200,
       'Decoy workspace'
     )
@@ -185,7 +270,7 @@ async function main() {
     const decoyOpen = await expectStatus(
       request(app)
         .post('/api/workspace/assets/' + decoyAsset.id + '/open')
-        .set(userAuth),
+        .set(adminAuth),
       201,
       'Decoy asset open'
     )
@@ -201,7 +286,7 @@ async function main() {
     const decoyDownload = await expectStatus(
       request(app)
         .post('/api/workspace/assets/' + decoyAsset.id + '/download')
-        .set(userAuth),
+        .set(adminAuth),
       201,
       'Decoy asset download'
     )
@@ -211,31 +296,45 @@ async function main() {
     const portal = await expectStatus(
       request(app)
         .post('/api/workspace/decoy-portal/interact')
-        .set(userAuth),
+        .set(adminAuth),
       201,
       'Decoy portal interaction'
     )
     assert(portal.body.event.event_type === 'USER_ACTION', 'Decoy portal event missing')
     assert(portal.body.event.action === 'DECOY_PORTAL_INTERACTION', 'Decoy portal action missing')
 
-    const userAlerts = await expectStatus(
-      request(app).get('/api/alerts').set(userAuth),
+    const analystAlerts = await expectStatus(
+      request(app).get('/api/alerts').set(adminAuth),
       200,
-      'USER alerts'
+      'ADMIN alerts'
     )
-    assert(userAlerts.body.alerts.length > 0, 'Burst/decoy flow should create an alert')
+    assert(analystAlerts.body.alerts.length > 0, 'Burst/decoy flow should create an alert')
 
     console.log('DETECTION_RISK_POLICY_DECEPTION_ALERT=PASS')
+
+    // Re-authenticate the administrator before governance operations.
+    // The previous admin session is intentionally HIGH/DECEPTION and must not retain control-plane access.
+    const trustedAdminLogin = await login(users.ADMIN.username, password)
+    adminAuth = { Authorization: 'Bearer ' + trustedAdminLogin.body.token }
+    const trustedAdminSessionId = trustedAdminLogin.body.session.id
+    const trustedAdminSession = db
+      .prepare('SELECT risk_level, mode FROM sessions WHERE id = ?')
+      .get(trustedAdminSessionId)
+    assert(
+      trustedAdminSession.risk_level === 'LOW' &&
+        trustedAdminSession.mode === 'NORMAL',
+      'Fresh administrator session should be trusted for governance'
+    )
 
     // Analyst workflow: system visibility, scenario simulator, triage and cross-session investigation.
     const analystSessions = await expectStatus(
       request(app).get('/api/analyst/sessions').set(analystAuth),
       200,
-      'ANALYST sessions'
+      'ADMIN sessions'
     )
     assert(
       analystSessions.body.sessions.some((item) => item.id === sessions.USER.id),
-      'ANALYST should see the USER session'
+      'ADMIN should see the USER session'
     )
 
     const normalScenario = await expectStatus(
@@ -249,7 +348,7 @@ async function main() {
     assert(normalScenario.body.steps.length === 2, 'Normal scenario should create two steps')
 
     const normalInvestigation = await expectStatus(
-      request(app).get('/api/investigation?sessionId=' + encodeURIComponent(sessions.ANALYST.id)).set(analystAuth),
+      request(app).get('/api/investigation?sessionId=' + encodeURIComponent(sessions.INVESTIGATOR.id)).set(analystAuth),
       200,
       'Normal investigation'
     )
@@ -289,7 +388,7 @@ async function main() {
     )
     const analystInvestigation = await expectStatus(
       request(app)
-        .get('/api/investigation?sessionId=' + encodeURIComponent(sessions.ANALYST.id))
+        .get('/api/investigation?sessionId=' + encodeURIComponent(sessions.INVESTIGATOR.id))
         .set(analystAuth),
       200,
       'Analyst scenario investigation'
@@ -305,7 +404,7 @@ async function main() {
       analystDetectionNames.includes('PRIVILEGE_ABUSE_ATTEMPT'),
       'Privilege abuse detection was not persisted'
     )
-    console.log('ANALYST_SCENARIO_DETECTIONS=' + JSON.stringify(analystDetectionNames))
+    console.log('ADMIN_SCENARIO_DETECTIONS=' + JSON.stringify(analystDetectionNames))
 
     const selectedInvestigation = await expectStatus(
       request(app)
@@ -380,14 +479,14 @@ async function main() {
       'Analyst acknowledge alert'
     )
 
-    console.log('ANALYST_SOC_SCENARIOS_TRIAGE_INVESTIGATION_REPLAY_MITRE_REPORTS=PASS')
+    console.log('ADMIN_SOC_SCENARIOS_TRIAGE_INVESTIGATION_REPLAY_MITRE_REPORTS=PASS')
 
     await expectStatus(
       request(app).get('/api/admin/users').set(analystAuth),
-      403,
-      'ANALYST admin restriction'
+      200,
+      'SOC administrator control-plane access'
     )
-    console.log('ANALYST_RBAC=PASS')
+    console.log('ADMIN_RBAC=PASS')
 
     // Admin governance workflow.
     const adminUsers = await expectStatus(
@@ -402,18 +501,18 @@ async function main() {
       request(app)
         .patch('/api/admin/users/' + users.SECONDARY.id + '/role')
         .set(adminAuth)
-        .send({ role: 'ANALYST' }),
+        .send({ role: 'ADMIN' }),
       200,
       'Admin role change'
     )
-    assert(roleChange.body.user.role === 'ANALYST', 'Role change did not persist')
+    assert(roleChange.body.user.role === 'ADMIN', 'Role change did not persist')
 
     const secondaryMeAfterRoleChange = await expectStatus(
       request(app).get('/api/auth/me').set({ Authorization: 'Bearer ' + tokens.SECONDARY }),
       200,
       'Updated session role'
     )
-    assert(secondaryMeAfterRoleChange.body.user.role === 'ANALYST', 'Active session did not pick up changed role')
+    assert(secondaryMeAfterRoleChange.body.user.role === 'ADMIN', 'Active session did not pick up changed role')
 
     const createdAdminUser = await expectStatus(
       request(app)
@@ -504,26 +603,36 @@ async function main() {
       200,
       'Admin policies'
     )
-    const monitoredPolicy = policies.body.policies.find((policy) => policy.target_mode === 'MONITORED')
-    assert(monitoredPolicy, 'MONITORED policy missing')
+    const mediumPolicy = policies.body.policies.find(
+      (policy) => policy.name === 'MONITOR_MEDIUM_RISK'
+    )
+    assert(mediumPolicy, 'DECEPTION_MEDIUM_RISK policy missing')
+    assert(
+      mediumPolicy.target_mode === 'MONITORED',
+      'MEDIUM policy must select MONITORED'
+    )
+    assert(
+      mediumPolicy.is_enabled === 1,
+      'MONITOR_MEDIUM_RISK policy must be enabled'
+    )
 
     const policyToggleOff = await expectStatus(
       request(app)
-        .patch('/api/admin/policies/' + monitoredPolicy.id + '/status')
+        .patch('/api/admin/policies/' + mediumPolicy.id + '/status')
         .set(adminAuth)
         .send({ isEnabled: false }),
       200,
-      'Disable policy'
+      'Disable medium deception policy'
     )
     assert(policyToggleOff.body.policy.is_enabled === 0, 'Policy did not disable')
 
     const policyToggleOn = await expectStatus(
       request(app)
-        .patch('/api/admin/policies/' + monitoredPolicy.id + '/status')
+        .patch('/api/admin/policies/' + mediumPolicy.id + '/status')
         .set(adminAuth)
         .send({ isEnabled: true }),
       200,
-      'Enable policy'
+      'Enable medium deception policy'
     )
     assert(policyToggleOn.body.policy.is_enabled === 1, 'Policy did not re-enable')
 

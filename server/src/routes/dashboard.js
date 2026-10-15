@@ -1,10 +1,11 @@
 const express = require('express')
 const authenticateToken = require('../middleware/auth')
+const authorizeRoles = require('../middleware/authorize')
 const db = require('../db/init')
 
 const router = express.Router()
 
-router.get('/', authenticateToken, (req, res) => {
+router.get('/', authenticateToken, authorizeRoles('ADMIN'), (req, res) => {
   const session = db
     .prepare(
       'SELECT id, role, risk_score, risk_level, mode, status, started_at, last_activity_at FROM sessions WHERE id = ? AND user_id = ?'

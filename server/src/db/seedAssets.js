@@ -1,108 +1,53 @@
 const db = require('./database')
+const { WORKSPACE_ASSET_CATALOG } = require('./workspaceCatalog')
 
 function seedAssets() {
-  const assets = [
-    {
-      id: 'asset-payroll-normal',
-      name: 'Payroll.xlsx',
-      type: 'SPREADSHEET',
-      sensitivity: 'HIGH',
-      workspaceType: 'NORMAL',
-      dataReference: 'synthetic://normal/payroll',
-    },
-    {
-      id: 'asset-payroll-decoy',
-      name: 'Payroll.xlsx',
-      type: 'SPREADSHEET',
-      sensitivity: 'HIGH',
-      workspaceType: 'DECOY',
-      dataReference: 'synthetic://decoy/payroll',
-    },
-    {
-      id: 'asset-employees-normal',
-      name: 'Employee_List.xlsx',
-      type: 'SPREADSHEET',
-      sensitivity: 'MEDIUM',
-      workspaceType: 'NORMAL',
-      dataReference: 'synthetic://normal/employee-list',
-    },
-    {
-      id: 'asset-employees-decoy',
-      name: 'Employee_List.xlsx',
-      type: 'SPREADSHEET',
-      sensitivity: 'MEDIUM',
-      workspaceType: 'DECOY',
-      dataReference: 'synthetic://decoy/employee-list',
-    },
-    {
-      id: 'asset-financial-normal',
-      name: 'Financial_Report.pdf',
-      type: 'PDF',
-      sensitivity: 'CRITICAL',
-      workspaceType: 'NORMAL',
-      dataReference: 'synthetic://normal/financial-report',
-    },
-    {
-      id: 'asset-financial-decoy',
-      name: 'Financial_Report.pdf',
-      type: 'PDF',
-      sensitivity: 'CRITICAL',
-      workspaceType: 'DECOY',
-      dataReference: 'synthetic://decoy/financial-report',
-    },
-    {
-      id: 'asset-project-normal',
-      name: 'Project_Report.pdf',
-      type: 'PDF',
-      sensitivity: 'MEDIUM',
-      workspaceType: 'NORMAL',
-      dataReference: 'synthetic://normal/project-report',
-    },
-    {
-      id: 'asset-project-decoy',
-      name: 'Project_Report.pdf',
-      type: 'PDF',
-      sensitivity: 'MEDIUM',
-      workspaceType: 'DECOY',
-      dataReference: 'synthetic://decoy/project-report',
-    },
-    {
-      id: 'asset-credentials-normal',
-      name: 'Credentials.txt',
-      type: 'TEXT',
-      sensitivity: 'CRITICAL',
-      workspaceType: 'NORMAL',
-      dataReference: 'synthetic://normal/credentials',
-    },
-    {
-      id: 'asset-credentials-decoy',
-      name: 'Credentials.txt',
-      type: 'TEXT',
-      sensitivity: 'CRITICAL',
-      workspaceType: 'DECOY',
-      dataReference: 'synthetic://decoy/credentials',
-    },
-    {
-      id: 'asset-backup-normal',
-      name: 'Backup_Documents.zip',
-      type: 'ARCHIVE',
-      sensitivity: 'HIGH',
-      workspaceType: 'NORMAL',
-      dataReference: 'synthetic://normal/backup-documents',
-    },
-    {
-      id: 'asset-backup-decoy',
-      name: 'Backup_Documents.zip',
-      type: 'ARCHIVE',
-      sensitivity: 'HIGH',
-      workspaceType: 'DECOY',
-      dataReference: 'synthetic://decoy/backup-documents',
-    },
-  ]
+  const assets = WORKSPACE_ASSET_CATALOG.flatMap((item) => {
+    const referenceKey = item.referenceKey || item.key
+    return [
+      {
+        id: item.normalId,
+        name: item.name,
+        type: item.type,
+        sensitivity: item.sensitivity,
+        workspaceType: 'NORMAL',
+        dataReference: 'synthetic://normal/' + referenceKey,
+      },
+      {
+        id: item.decoyId,
+        name: item.name,
+        type: item.type,
+        sensitivity: item.sensitivity,
+        workspaceType: 'DECOY',
+        dataReference: 'synthetic://decoy/' + referenceKey,
+      },
+    ]
+  })
 
   const insert = db.prepare(
-    'INSERT OR IGNORE INTO assets (id, name, type, sensitivity, workspace_type, data_reference) VALUES (?, ?, ?, ?, ?, ?)'
+    'INSERT INTO assets (id, name, type, sensitivity, workspace_type, data_reference) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET name = excluded.name, type = excluded.type, sensitivity = excluded.sensitivity, workspace_type = excluded.workspace_type, data_reference = excluded.data_reference, is_active = 1'
   )
+  const catalogDecoyIds = new Set(
+    WORKSPACE_ASSET_CATALOG.map((item) => item.decoyId)
+  )
+  const legacyDecoyIds = db
+    .prepare(
+      "SELECT id FROM assets WHERE workspace_type = 'DECOY' AND is_active = 1"
+    )
+    .all()
+    .map((asset) => asset.id)
+    .filter((id) => !catalogDecoyIds.has(id))
+
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS app_migrations (
+      name TEXT PRIMARY KEY,
+      applied_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `)
+
+  const hasCatalogMigration = db
+    .prepare('SELECT name FROM app_migrations WHERE name = ?')
+    .get('paired_workspace_catalog_17_v1')
 
   const seed = db.transaction(() => {
     for (const asset of assets) {
@@ -113,6 +58,18 @@ function seedAssets() {
         asset.sensitivity,
         asset.workspaceType,
         asset.dataReference
+      )
+    }
+
+    // Keep the 17-file deception catalog coherent. Old standalone decoy rows
+    // remain in the database for audit history, but are no longer active files.
+    if (!hasCatalogMigration) {
+      const deactivate = db.prepare(
+        'UPDATE assets SET is_active = 0 WHERE id = ? AND workspace_type = ?'
+      )
+      for (const id of legacyDecoyIds) deactivate.run(id, 'DECOY')
+      db.prepare('INSERT INTO app_migrations (name) VALUES (?)').run(
+        'paired_workspace_catalog_17_v1'
       )
     }
   })

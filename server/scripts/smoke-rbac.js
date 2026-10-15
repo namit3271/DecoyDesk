@@ -28,10 +28,8 @@ async function main() {
   const baseUrl = process.argv[2] || 'http://127.0.0.1:5000'
   const suffix = crypto.randomBytes(6).toString('hex')
   const password = 'Temp_' + crypto.randomBytes(12).toString('hex')
-
   const users = []
   let admin
-  let analyst
   let normalUser
 
   try {
@@ -42,13 +40,6 @@ async function main() {
     })
     users.push(admin)
 
-    analyst = await createUser({
-      username: 'rbac_analyst_' + suffix,
-      password,
-      role: 'ANALYST',
-    })
-    users.push(analyst)
-
     normalUser = await createUser({
       username: 'rbac_user_' + suffix,
       password,
@@ -57,7 +48,6 @@ async function main() {
     users.push(normalUser)
 
     const adminLogin = await login(baseUrl, admin.username, password)
-    const analystLogin = await login(baseUrl, analyst.username, password)
     const userLogin = await login(baseUrl, normalUser.username, password)
 
     const adminResponse = await request(baseUrl + '/api/admin/users', {
@@ -67,13 +57,6 @@ async function main() {
       throw new Error('ADMIN_EXPECTED_200_GOT_' + adminResponse.status)
     }
 
-    const analystAdminResponse = await request(baseUrl + '/api/admin/users', {
-      headers: bearer(analystLogin.token),
-    })
-    if (analystAdminResponse.status !== 403) {
-      throw new Error('ANALYST_ADMIN_EXPECTED_403_GOT_' + analystAdminResponse.status)
-    }
-
     const userAdminResponse = await request(baseUrl + '/api/admin/users', {
       headers: bearer(userLogin.token),
     })
@@ -81,18 +64,21 @@ async function main() {
       throw new Error('USER_ADMIN_EXPECTED_403_GOT_' + userAdminResponse.status)
     }
 
-    const analystResponse = await request(baseUrl + '/api/analyst/sessions', {
-      headers: bearer(analystLogin.token),
+    // The product has two account roles (USER and ADMIN). Investigation and
+    // monitoring routes live under /api/analyst for module naming, but are
+    // intentionally authorized for ADMIN rather than a third ANALYST identity.
+    const adminAnalystResponse = await request(baseUrl + '/api/analyst/sessions', {
+      headers: bearer(adminLogin.token),
     })
-    if (analystResponse.status !== 200) {
-      throw new Error('ANALYST_EXPECTED_200_GOT_' + analystResponse.status)
+    if (adminAnalystResponse.status !== 200) {
+      throw new Error('ADMIN_INVESTIGATION_EXPECTED_200_GOT_' + adminAnalystResponse.status)
     }
 
     const userAnalystResponse = await request(baseUrl + '/api/analyst/sessions', {
       headers: bearer(userLogin.token),
     })
     if (userAnalystResponse.status !== 403) {
-      throw new Error('USER_ANALYST_EXPECTED_403_GOT_' + userAnalystResponse.status)
+      throw new Error('USER_INVESTIGATION_EXPECTED_403_GOT_' + userAnalystResponse.status)
     }
 
     const publicResponse = await request(baseUrl + '/api/admin/users')
@@ -101,11 +87,10 @@ async function main() {
     }
 
     const deniedAudit = db.prepare(
-      'SELECT COUNT(*) AS count FROM audit_logs WHERE action = ? AND session_id IN (?, ?, ?)'
+      'SELECT COUNT(*) AS count FROM audit_logs WHERE action = ? AND session_id IN (?, ?)'
     ).get(
       'ACCESS_DENIED',
       adminLogin.session.id,
-      analystLogin.session.id,
       userLogin.session.id
     )
 

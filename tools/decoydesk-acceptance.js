@@ -41,7 +41,9 @@ function run(command, args, cwd, env) {
 }
 
 async function waitForHealth() {
-  for (let attempt = 1; attempt <= 30; attempt += 1) {
+  // Fresh isolated SQLite databases need extra time for schema migration and seeding.
+  // Keep the readiness gate patient enough for cold starts instead of failing after 7.5 seconds.
+  for (let attempt = 1; attempt <= 120; attempt += 1) {
     try {
       const response = await fetch(BASE_URL + '/api/health')
       if (response.ok) return
@@ -90,7 +92,7 @@ async function main() {
 
     run(
       process.execPath,
-      [path.join(SERVER_DIR, 'node_modules', 'jest', 'bin', 'jest.js'), '--runInBand'],
+      [path.join(SERVER_DIR, 'node_modules', 'jest', 'bin', 'jest.js'), '--runInBand', '--forceExit'],
       SERVER_DIR,
       env
     )
@@ -133,6 +135,9 @@ async function main() {
 
     run(process.execPath, ['--check', path.join(ROOT, 'electron', 'main.cjs')], ROOT, env)
     run(process.execPath, ['--check', path.join(ROOT, 'electron', 'preload.cjs')], ROOT, env)
+    run(process.execPath, ['--check', path.join(ROOT, 'electron', 'navigation-policy.cjs')], ROOT, env)
+    run(process.execPath, ['--test', path.join(ROOT, 'tools', 'electron-navigation-security.test.cjs')], ROOT, env)
+    console.log('ACCEPTANCE_NAVIGATION_SECURITY=PASS')
     run(process.execPath, ['--check', path.join(ROOT, 'tools', 'deep-audit.cjs')], ROOT, env)
     run(process.execPath, ['--check', path.join(ROOT, 'tools', 'electron-e2e.cjs')], ROOT, env)
     console.log('ACCEPTANCE_ELECTRON_SYNTAX=PASS')
@@ -145,13 +150,49 @@ async function main() {
     run(process.execPath, [path.join(ROOT, 'tools', 'deep-audit.cjs')], ROOT, env)
     console.log('ACCEPTANCE_DEEP_AUDIT=PASS')
 
-    run(
-      process.execPath,
-      [path.join(CLIENT_DIR, 'node_modules', 'electron', 'cli.js'), path.join(ROOT, 'tools', 'electron-e2e.cjs')],
-      CLIENT_DIR,
-      env
-    )
-    console.log('ACCEPTANCE_ELECTRON_E2E=PASS')
+    const e2ePort = Number(env.E2E_PORT) || 5187
+    const e2eEnv = {
+      ...frontendEnv,
+      E2E_PORT: String(e2ePort),
+    }
+
+    try {
+      // The production renderer uses same-origin /api requests. The Electron
+      // protocol proxy routes them to the E2E backend port without browser CORS.
+      run(
+        process.execPath,
+        [path.join(CLIENT_DIR, 'node_modules', 'vite', 'bin', 'vite.js'), 'build'],
+        CLIENT_DIR,
+        e2eEnv
+      )
+
+      const e2eResult = spawnSync(
+        path.join(CLIENT_DIR, 'node_modules', 'electron', 'dist', 'electron.exe'),
+        [path.join(ROOT, 'tools', 'electron-e2e.cjs')],
+        { cwd: ROOT, env: e2eEnv, encoding: 'utf8', windowsHide: true }
+      )
+      const e2eOutput = (e2eResult.stdout || '') + '\n' + (e2eResult.stderr || '')
+      if (e2eResult.stdout) process.stdout.write(e2eResult.stdout)
+      if (e2eResult.stderr) process.stderr.write(e2eResult.stderr)
+
+      if (
+        e2eResult.error ||
+        e2eResult.status !== 0 ||
+        !e2eOutput.includes('E2E_GATE=PASS') ||
+        e2eOutput.includes('E2E_GATE=FAIL')
+      ) {
+        throw new Error('Electron E2E did not complete successfully')
+      }
+      console.log('ACCEPTANCE_ELECTRON_E2E=PASS')
+    } finally {
+      // Restore the normal app build so the E2E-only port is never left in dist.
+      run(
+        process.execPath,
+        [path.join(CLIENT_DIR, 'node_modules', 'vite', 'bin', 'vite.js'), 'build'],
+        CLIENT_DIR,
+        frontendEnv
+      )
+    }
 
     console.log('\nACCEPTANCE_GATE=PASS')
   } finally {

@@ -68,7 +68,16 @@ async function main() {
       throw new Error('REPORT_SHAPE_INVALID')
     }
 
-    const ruleResponse = await fetch(baseUrl + '/api/admin/detection-rules', { headers })
+    // A suspicious session is intentionally not trusted for administration.
+    const trustedLogin = await login(baseUrl, user.username, password)
+    const trustedHeaders = {
+      authorization: 'Bearer ' + trustedLogin.token,
+    }
+
+    const ruleResponse = await fetch(
+      baseUrl + '/api/admin/detection-rules',
+      { headers: trustedHeaders }
+    )
     if (ruleResponse.status !== 200) {
       throw new Error('RULE_LIST_HTTP_' + ruleResponse.status)
     }
@@ -76,7 +85,7 @@ async function main() {
     const createRule = await fetch(baseUrl + '/api/admin/detection-rules', {
       method: 'POST',
       headers: {
-        ...headers,
+        ...trustedHeaders,
         'content-type': 'application/json',
       },
       body: JSON.stringify({
@@ -96,7 +105,7 @@ async function main() {
 
     const auditResponse = await fetch(
       baseUrl + '/api/admin/audit-logs?limit=20',
-      { headers }
+      { headers: trustedHeaders }
     )
 
     if (auditResponse.status !== 200) {

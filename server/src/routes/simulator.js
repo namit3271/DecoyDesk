@@ -8,7 +8,7 @@ const router = express.Router()
 router.post(
   '/run',
   authenticateToken,
-  authorizeRoles('ANALYST', 'ADMIN'),
+  authorizeRoles('ADMIN'),
   (req, res) => {
     const { scenario } = req.body
 
