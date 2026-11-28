@@ -1,6 +1,10 @@
 function migrateRoleSchema(db) {
   const tableSql = (name) =>
-    db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?").get(name)?.sql || ''
+    db
+      .prepare(
+        "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?"
+      )
+      .get(name)?.sql || ''
 
   const hasLegacyRoleConstraint =
     /\bANALYST\b/i.test(tableSql('users')) ||
@@ -8,7 +12,12 @@ function migrateRoleSchema(db) {
 
   if (!hasLegacyRoleConstraint) return false
 
-  const foreignKeysWereEnabled = db.pragma('foreign_keys', { simple: true }) === 1
+  const foreignKeysWereEnabled =
+    db.pragma('foreign_keys', { simple: true }) === 1
+  const hasSimulationColumn = db
+    .pragma('table_info(sessions)')
+    .some((column) => column.name === 'is_simulation')
+  const simulationColumn = hasSimulationColumn ? 'is_simulation' : '0'
   if (foreignKeysWereEnabled) db.pragma('foreign_keys = OFF')
 
   try {
@@ -43,6 +52,7 @@ function migrateRoleSchema(db) {
           started_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
           ended_at TEXT,
           last_activity_at TEXT,
+          is_simulation INTEGER NOT NULL DEFAULT 0 CHECK (is_simulation IN (0, 1)),
           FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
         );
 
@@ -55,11 +65,11 @@ function migrateRoleSchema(db) {
 
         INSERT INTO sessions_role_migration
           (id, user_id, role, risk_score, risk_level, mode, status, ip_address,
-           user_agent, started_at, ended_at, last_activity_at)
+           user_agent, started_at, ended_at, last_activity_at, is_simulation)
         SELECT id, user_id,
           CASE WHEN role = 'ANALYST' THEN 'ADMIN' ELSE role END,
           risk_score, risk_level, mode, status, ip_address, user_agent,
-          started_at, ended_at, last_activity_at
+          started_at, ended_at, last_activity_at, ${simulationColumn}
         FROM sessions;
 
         DROP TABLE sessions;

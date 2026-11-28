@@ -127,22 +127,113 @@ function acknowledgeSystemAlert(alertId) {
     .get(alertId)
 }
 
-function getSystemAlerts(limit = 100, status = null) {
-  const safeLimit = Math.min(Math.max(Number(limit) || 100, 1), 500)
+function getLatestAlertReview(alertId) {
+  const row = db
+    .prepare(
+      "SELECT a.user_id, a.details_json, a.created_at, u.username AS reviewer FROM audit_logs a LEFT JOIN users u ON u.id = a.user_id WHERE a.action = 'ALERT_REVIEWED' AND a.target_type = 'ALERT' AND a.target_id = ? ORDER BY a.id DESC LIMIT 1"
+    )
+    .get(String(alertId))
 
-  if (status) {
-    return db
-      .prepare(
-        'SELECT a.id, a.session_id, a.detection_id, a.severity, a.title, a.message, a.status, a.created_at, a.acknowledged_at, u.username FROM alerts a JOIN sessions s ON s.id = a.session_id JOIN users u ON u.id = s.user_id WHERE a.status = ? ORDER BY a.id DESC LIMIT ?'
-      )
-      .all(status, safeLimit)
+  if (!row) return null
+
+  let details = {}
+  try {
+    details = JSON.parse(row.details_json || '{}')
+  } catch {
+    details = {}
   }
 
-  return db
+  return {
+    outcome: details.outcome || null,
+    note: details.note || '',
+    reviewerId: row.user_id,
+    reviewer: row.reviewer || 'Unknown reviewer',
+    reviewedAt: row.created_at,
+  }
+}
+
+function getSystemAlert(alertId) {
+  const alert = db
     .prepare(
-      'SELECT a.id, a.session_id, a.detection_id, a.severity, a.title, a.message, a.status, a.created_at, a.acknowledged_at, u.username FROM alerts a JOIN sessions s ON s.id = a.session_id JOIN users u ON u.id = s.user_id ORDER BY a.id DESC LIMIT ?'
+      "SELECT a.id, a.session_id, a.detection_id, a.severity, a.title, a.message, a.status, a.created_at, a.acknowledged_at, CASE WHEN s.is_simulation = 1 THEN 'DecoyDesk Simulation' ELSE u.username END AS username, s.is_simulation FROM alerts a JOIN sessions s ON s.id = a.session_id JOIN users u ON u.id = s.user_id WHERE a.id = ?"
     )
-    .all(safeLimit)
+    .get(alertId)
+
+  if (!alert) return null
+  return { ...alert, review: getLatestAlertReview(alertId) }
+}
+
+function getSystemAlerts(limit = 100, status = null) {
+  const safeLimit = Math.min(Math.max(Number(limit) || 100, 1), 500)
+  const alerts = status
+    ? db
+        .prepare(
+          "SELECT a.id, a.session_id, a.detection_id, a.severity, a.title, a.message, a.status, a.created_at, a.acknowledged_at, CASE WHEN s.is_simulation = 1 THEN 'DecoyDesk Simulation' ELSE u.username END AS username, s.is_simulation FROM alerts a JOIN sessions s ON s.id = a.session_id JOIN users u ON u.id = s.user_id WHERE a.status = ? ORDER BY a.id DESC LIMIT ?"
+        )
+        .all(status, safeLimit)
+    : db
+        .prepare(
+          "SELECT a.id, a.session_id, a.detection_id, a.severity, a.title, a.message, a.status, a.created_at, a.acknowledged_at, CASE WHEN s.is_simulation = 1 THEN 'DecoyDesk Simulation' ELSE u.username END AS username, s.is_simulation FROM alerts a JOIN sessions s ON s.id = a.session_id JOIN users u ON u.id = s.user_id ORDER BY a.id DESC LIMIT ?"
+        )
+        .all(safeLimit)
+
+  return alerts.map((alert) => ({
+    ...alert,
+    review: getLatestAlertReview(alert.id),
+  }))
+}
+
+function reviewSystemAlert(
+  alertId,
+  reviewerUserId,
+  reviewerSessionId,
+  outcome,
+  note
+) {
+  const updateReview = db.transaction(() => {
+    const alert = db
+      .prepare('SELECT id, session_id, status FROM alerts WHERE id = ?')
+      .get(alertId)
+
+    if (!alert) return 'NOT_FOUND'
+    if (alert.status === 'CLOSED') return 'ALREADY_CLOSED'
+    if (!['OPEN', 'ACKNOWLEDGED'].includes(alert.status)) {
+      return 'INVALID_STATUS'
+    }
+
+    const nextStatus = outcome === 'NEEDS_FOLLOW_UP' ? 'ACKNOWLEDGED' : 'CLOSED'
+    const update = db
+      .prepare(
+        "UPDATE alerts SET status = ?, acknowledged_at = CURRENT_TIMESTAMP WHERE id = ? AND status IN ('OPEN', 'ACKNOWLEDGED')"
+      )
+      .run(nextStatus, alertId)
+
+    if (update.changes !== 1) return 'ALREADY_CLOSED'
+
+    db.prepare(
+      'INSERT INTO audit_logs (user_id, session_id, action, target_type, target_id, details_json) VALUES (?, ?, ?, ?, ?, ?)'
+    ).run(
+      reviewerUserId,
+      reviewerSessionId,
+      'ALERT_REVIEWED',
+      'ALERT',
+      String(alertId),
+      JSON.stringify({
+        outcome,
+        note,
+        previousStatus: alert.status,
+        newStatus: nextStatus,
+        alertSessionId: alert.session_id,
+      })
+    )
+
+    return null
+  })
+
+  const error = updateReview()
+  if (error) return { error }
+
+  return { alert: getSystemAlert(alertId) }
 }
 
 module.exports = {
@@ -151,4 +242,5 @@ module.exports = {
   getSystemAlerts,
   acknowledgeAlert,
   acknowledgeSystemAlert,
+  reviewSystemAlert,
 }

@@ -7,7 +7,7 @@ function getInvestigation(sessionId, filters = {}) {
 
   const session = db
     .prepare(
-      'SELECT s.id, s.user_id, u.username, s.role, s.risk_score, s.risk_level, s.mode, s.status, s.started_at, s.ended_at, s.last_activity_at FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id = ?'
+      'SELECT s.id, s.user_id, u.username, s.role, s.risk_score, s.risk_level, s.mode, s.status, s.started_at, s.ended_at, s.last_activity_at, s.is_simulation FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id = ?'
     )
     .get(sessionId)
 
@@ -42,7 +42,7 @@ function getInvestigation(sessionId, filters = {}) {
 
   let alerts = db
     .prepare(
-      'SELECT id, session_id, severity, title, message, status, created_at, acknowledged_at FROM alerts WHERE session_id = ? ORDER BY id DESC LIMIT 500'
+      'SELECT id, session_id, detection_id, severity, title, message, status, created_at, acknowledged_at FROM alerts WHERE session_id = ? ORDER BY id DESC LIMIT 500'
     )
     .all(sessionId)
 

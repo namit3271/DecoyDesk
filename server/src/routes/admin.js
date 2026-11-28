@@ -12,15 +12,16 @@ const {
   validateRole,
 } = require('../middleware/validation')
 const { createUser } = require('../services/authService')
+const { SIMULATION_USERNAME_PREFIX } = require('../services/simulatorService')
 
 const router = express.Router()
 
 router.get('/users', authenticateToken, authorizeRoles('ADMIN'), (req, res) => {
   const users = db
     .prepare(
-      'SELECT id, username, role, is_active, created_at FROM users ORDER BY id DESC'
+      'SELECT id, username, role, is_active, created_at FROM users WHERE username NOT LIKE ? ORDER BY id DESC'
     )
-    .all()
+    .all(SIMULATION_USERNAME_PREFIX + '%')
 
   res.json({ users })
 })
@@ -39,6 +40,12 @@ router.post(
     if (credentialError || roleError) {
       return res.status(400).json({
         message: credentialError || roleError,
+      })
+    }
+
+    if (username.trim().toLowerCase().startsWith(SIMULATION_USERNAME_PREFIX)) {
+      return res.status(400).json({
+        message: 'This username prefix is reserved for controlled simulations',
       })
     }
 
@@ -81,31 +88,53 @@ router.get(
   authorizeRoles('ADMIN'),
   (req, res) => {
     const limit = Math.min(Math.max(Number(req.query.limit) || 300, 1), 500)
-    const logs = db.prepare(
-      'SELECT a.id, a.user_id, a.session_id, a.action, a.target_type, a.target_id, a.details_json, a.created_at, u.username AS account_username, s.role AS session_role, s.status AS session_status, s.risk_level AS session_risk_level FROM audit_logs a LEFT JOIN users u ON u.id = a.user_id LEFT JOIN sessions s ON s.id = a.session_id ORDER BY a.id DESC LIMIT ?'
-    ).all(limit)
+    const logs = db
+      .prepare(
+        'SELECT a.id, a.user_id, a.session_id, a.action, a.target_type, a.target_id, a.details_json, a.created_at, u.username AS account_username, s.role AS session_role, s.status AS session_status, s.risk_level AS session_risk_level, s.is_simulation AS session_is_simulation FROM audit_logs a LEFT JOIN users u ON u.id = a.user_id LEFT JOIN sessions s ON s.id = a.session_id ORDER BY a.id DESC LIMIT ?'
+      )
+      .all(limit)
     // LOGIN_FAILED is intentionally stored twice: once against the attempted
     // account and once against the source IP for correlation. Show the account
     // record in the timeline to avoid double-counting a single login attempt.
     const activity = logs
-      .filter((log) => !(log.action === 'LOGIN_FAILED' && log.target_type === 'IP'))
+      .filter(
+        (log) => !(log.action === 'LOGIN_FAILED' && log.target_type === 'IP')
+      )
       .map((log) => {
-      let details = {}
-      try { details = JSON.parse(log.details_json || '{}') } catch { details = {} }
-      return {
-        ...log,
-        username: log.account_username || details.username || (log.target_type === 'USER' ? log.target_id : null) || 'Unknown account',
-        sourceIp: details.ipAddress || details.ip || (log.target_type === 'IP' ? log.target_id : null) || 'Not recorded',
-        userAgent: details.userAgent || null,
-        details,
-      }
-    })
-    const alerts = db.prepare(
-      'SELECT a.id, a.session_id, a.detection_id, a.severity, a.title, a.message, a.status, a.created_at, a.acknowledged_at, u.username FROM alerts a JOIN sessions s ON s.id = a.session_id JOIN users u ON u.id = s.user_id ORDER BY a.id DESC LIMIT ?'
-    ).all(limit)
-    const sessions = db.prepare(
-      'SELECT s.id, s.user_id, u.username, s.role, s.risk_score, s.risk_level, s.mode, s.status, s.started_at, s.ended_at, s.last_activity_at FROM sessions s JOIN users u ON u.id = s.user_id ORDER BY s.started_at DESC LIMIT ?'
-    ).all(limit)
+        let details = {}
+        try {
+          details = JSON.parse(log.details_json || '{}')
+        } catch {
+          details = {}
+        }
+        return {
+          ...log,
+          username:
+            log.session_is_simulation === 1
+              ? 'DecoyDesk Simulation'
+              : log.account_username ||
+                details.username ||
+                (log.target_type === 'USER' ? log.target_id : null) ||
+                'Unknown account',
+          sourceIp:
+            details.ipAddress ||
+            details.ip ||
+            (log.target_type === 'IP' ? log.target_id : null) ||
+            'Not recorded',
+          userAgent: details.userAgent || null,
+          details,
+        }
+      })
+    const alerts = db
+      .prepare(
+        "SELECT a.id, a.session_id, a.detection_id, a.severity, a.title, a.message, a.status, a.created_at, a.acknowledged_at, CASE WHEN s.is_simulation = 1 THEN 'DecoyDesk Simulation' ELSE u.username END AS username, s.is_simulation FROM alerts a JOIN sessions s ON s.id = a.session_id JOIN users u ON u.id = s.user_id ORDER BY a.id DESC LIMIT ?"
+      )
+      .all(limit)
+    const sessions = db
+      .prepare(
+        "SELECT s.id, s.user_id, CASE WHEN s.is_simulation = 1 THEN 'DecoyDesk Simulation' ELSE u.username END AS username, s.role, s.risk_score, s.risk_level, s.mode, s.status, s.started_at, s.ended_at, s.last_activity_at, s.is_simulation FROM sessions s JOIN users u ON u.id = s.user_id ORDER BY s.started_at DESC LIMIT ?"
+      )
+      .all(limit)
     return res.json({ activity, alerts, sessions })
   }
 )
@@ -161,6 +190,12 @@ router.patch(
       return res.status(404).json({ message: 'User not found' })
     }
 
+    if (user.username.toLowerCase().startsWith(SIMULATION_USERNAME_PREFIX)) {
+      return res.status(403).json({
+        message: 'System simulation accounts cannot be changed here',
+      })
+    }
+
     db.prepare(
       'UPDATE users SET is_active = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?'
     ).run(isActive ? 1 : 0, userId)
@@ -213,6 +248,12 @@ router.patch(
 
     if (!user) {
       return res.status(404).json({ message: 'User not found' })
+    }
+
+    if (user.username.toLowerCase().startsWith(SIMULATION_USERNAME_PREFIX)) {
+      return res.status(403).json({
+        message: 'System simulation accounts cannot be changed here',
+      })
     }
 
     const transaction = db.transaction(() => {
@@ -400,6 +441,7 @@ router.get(
   '/assets/:assetId/preview',
   authenticateToken,
   authorizeRoles('ADMIN'),
+  requireTrustedAdminSession,
   (req, res) => {
     const assetId =
       typeof req.params.assetId === 'string' ? req.params.assetId.trim() : ''
@@ -417,22 +459,30 @@ router.get(
 
     if (!asset) {
       const { name, workspaceType, type } = req.query
-      if (typeof name === 'string' && typeof workspaceType === 'string' && typeof type === 'string') {
-        asset = db.prepare(
-          'SELECT id, name, type, sensitivity, workspace_type, data_reference, is_active, created_at FROM assets WHERE name = ? AND workspace_type = ? AND type = ? ORDER BY is_active DESC, created_at DESC LIMIT 1'
-        ).get(name, workspaceType.toUpperCase(), type.toUpperCase())
+      if (
+        typeof name === 'string' &&
+        typeof workspaceType === 'string' &&
+        typeof type === 'string'
+      ) {
+        asset = db
+          .prepare(
+            'SELECT id, name, type, sensitivity, workspace_type, data_reference, is_active, created_at FROM assets WHERE name = ? AND workspace_type = ? AND type = ? ORDER BY is_active DESC, created_at DESC LIMIT 1'
+          )
+          .get(name, workspaceType.toUpperCase(), type.toUpperCase())
       }
     }
 
     if (!asset) {
       return res.status(404).json({
-        message: 'Synthetic asset was not found in the catalog. Refresh the Administration list and try again.',
+        message:
+          'Synthetic asset was not found in the catalog. Refresh the Administration list and try again.',
       })
     }
 
     if (asset.is_active !== 1) {
       return res.status(409).json({
-        message: 'This synthetic asset is disabled. Enable it before opening the preview.',
+        message:
+          'This synthetic asset is disabled. Enable it before opening the preview.',
       })
     }
 

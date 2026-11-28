@@ -1,12 +1,42 @@
+# Dependencies and generated output
 node_modules/
-.env
-logs/
-tools/e2e-artifacts/
-tools/.e2e-user-data/
-database/*.db
-database/*.db-shm
-database/*.db-wal
+**/node_modules/
+client/dist/
+dist/
+build/
+coverage/
 
-# Electron end-to-end test profile
-tools/.e2e-user-data/
+# Local secrets and environment files
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+
+# Local databases and runtime state
+database/*.db
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+*.sqlite-shm
+*.sqlite-wal
+
+# Logs and temporary audit material
+logs/
+**/logs/
+.audit-temp/
+.release-staging-*/
 tools/e2e-artifacts/
+tools/.e2e-user-data/
+security-demo-results-*.txt
+security-live-phase1-*.txt
+senior-review-acceptance-*.txt
+DecoyDesk-Source-Submission-*.zip
+
+# OS/editor noise
+.DS_Store
+Thumbs.db
+*.log

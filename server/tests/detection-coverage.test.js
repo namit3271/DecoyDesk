@@ -52,7 +52,11 @@ test('rapid search, sensitive download and decoy portal each create meaningful d
       .post('/api/workspace/assets/' + highAsset.id + '/download')
       .set(account.auth)
 
-    expect(download.status).toBe(201)
+    // A first HIGH/CRITICAL download raises the session to MONITORED;
+    // the sensitive payload must be blocked before it is returned.
+    expect(download.status).toBe(403)
+    expect(download.body.code).toBe('MONITORED_DOWNLOAD_BLOCKED')
+    expect(download.body.download).toBeUndefined()
 
     const afterSignals = await request(app)
       .get('/api/dashboard')
@@ -205,7 +209,10 @@ test('composite exfiltration detection correlates multiple sensitive views and d
     const workspace = await request(app).get('/api/workspace').set(account.auth)
     expect(workspace.status).toBe(200)
 
-    for (const name of ['Payroll.xlsx', 'Financial_Report.pdf']) {
+    for (const [index, name] of [
+      'Payroll.xlsx',
+      'Financial_Report.pdf',
+    ].entries()) {
       const asset = workspace.body.assets.find((item) => item.name === name)
       expect(asset).toBeTruthy()
 
@@ -217,8 +224,18 @@ test('composite exfiltration detection correlates multiple sensitive views and d
       const downloaded = await request(app)
         .post('/api/workspace/assets/' + asset.id + '/download')
         .set(account.auth)
-      expect(downloaded.status).toBe(201)
-      expect(downloaded.body.download.completed).toBe(true)
+
+      if (index === 0) {
+        // The first sensitive request is recorded and detected, but the
+        // normal plaintext payload is denied in MONITORED mode.
+        expect(downloaded.status).toBe(403)
+        expect(downloaded.body.code).toBe('MONITORED_DOWNLOAD_BLOCKED')
+      } else {
+        // The correlated second request raises risk to DECEPTION, so the
+        // response is served from the paired synthetic decoy workspace.
+        expect(downloaded.status).toBe(201)
+        expect(downloaded.body.download.completed).toBe(true)
+      }
     }
 
     const detection = db
@@ -244,6 +261,98 @@ test('composite exfiltration detection correlates multiple sensitive views and d
     expect(alert.title).toMatch(/exfiltration pattern/i)
     expect(alert.message).toMatch(/2 distinct high-sensitivity files/i)
     expect(['HIGH', 'CRITICAL']).toContain(alert.severity)
+  } finally {
+    db.prepare('DELETE FROM users WHERE id = ?').run(account.user.id)
+  }
+})
+
+test('decoy interaction detection only fires for a current decoy-view event', async () => {
+  const account = await makeUser('USER')
+
+  try {
+    const workspace = await request(app).get('/api/workspace').set(account.auth)
+    expect(workspace.status).toBe(200)
+
+    const sensitiveAssets = db
+      .prepare(
+        "SELECT id FROM assets WHERE workspace_type = 'NORMAL' AND sensitivity IN ('MEDIUM','HIGH','CRITICAL') ORDER BY id LIMIT 5"
+      )
+      .all()
+    expect(sensitiveAssets).toHaveLength(5)
+
+    for (const asset of sensitiveAssets) {
+      const response = await request(app)
+        .post('/api/workspace/assets/' + asset.id + '/open')
+        .set(account.auth)
+      expect(response.status).toBe(201)
+    }
+
+    const session = db
+      .prepare('SELECT mode FROM sessions WHERE id = ?')
+      .get(account.sessionId)
+    expect(session.mode).toBe('DECEPTION')
+
+    const decoyWorkspace = await request(app)
+      .get('/api/workspace')
+      .set(account.auth)
+    expect(decoyWorkspace.status).toBe(200)
+
+    const firstFile = decoyWorkspace.body.assets[0]
+    const firstOpen = await request(app)
+      .post('/api/workspace/assets/' + firstFile.id + '/open')
+      .set(account.auth)
+    expect(firstOpen.status).toBe(201)
+
+    const firstDetection = db
+      .prepare(
+        "SELECT id FROM detections WHERE session_id = ? AND rule_name = 'DECOY_ASSET_INTERACTION' ORDER BY id DESC LIMIT 1"
+      )
+      .get(account.sessionId)
+    expect(firstDetection).toBeTruthy()
+
+    const decoyEvent = db
+      .prepare(
+        "SELECT e.id FROM events e JOIN assets a ON a.id = e.asset_id WHERE e.session_id = ? AND e.event_type = 'ASSET_VIEW' AND a.workspace_type = 'DECOY' ORDER BY e.id DESC LIMIT 1"
+      )
+      .get(account.sessionId)
+    expect(decoyEvent).toBeTruthy()
+
+    // Simulate the 30-second duplicate-suppression window having elapsed.
+    db.prepare(
+      "UPDATE detections SET created_at = datetime('now', '-31 seconds') WHERE id = ?"
+    ).run(firstDetection.id)
+
+    // A later search must not re-use the previous decoy view as new evidence.
+    const search = await request(app)
+      .post('/api/workspace/search')
+      .set(account.auth)
+      .send({ query: 'Payroll' })
+    expect(search.status).toBe(200)
+
+    const detectionsAfterSearch = db
+      .prepare(
+        "SELECT id FROM detections WHERE session_id = ? AND rule_name = 'DECOY_ASSET_INTERACTION' ORDER BY id"
+      )
+      .all(account.sessionId)
+    expect(detectionsAfterSearch).toHaveLength(1)
+
+    // A fresh decoy view after the cooldown should still trigger detection.
+    const secondFile = decoyWorkspace.body.assets.find(
+      (asset) => asset.id !== firstFile.id
+    )
+    expect(secondFile).toBeTruthy()
+
+    const secondOpen = await request(app)
+      .post('/api/workspace/assets/' + secondFile.id + '/open')
+      .set(account.auth)
+    expect(secondOpen.status).toBe(201)
+
+    const detectionsAfterSecondDecoy = db
+      .prepare(
+        "SELECT id FROM detections WHERE session_id = ? AND rule_name = 'DECOY_ASSET_INTERACTION' ORDER BY id"
+      )
+      .all(account.sessionId)
+    expect(detectionsAfterSecondDecoy).toHaveLength(2)
   } finally {
     db.prepare('DELETE FROM users WHERE id = ?').run(account.user.id)
   }

@@ -5,6 +5,7 @@ const db = require('../db/init')
 const {
   getSystemAlerts,
   acknowledgeSystemAlert,
+  reviewSystemAlert,
 } = require('../services/alertService')
 const { terminateSession } = require('../services/sessionService')
 
@@ -69,6 +70,64 @@ router.post(
 )
 
 router.post(
+  '/alerts/:alertId/review',
+  authenticateToken,
+  authorizeRoles('ADMIN'),
+  (req, res) => {
+    const alertId = Number(req.params.alertId)
+    const outcome =
+      typeof req.body?.outcome === 'string'
+        ? req.body.outcome.trim().toUpperCase()
+        : ''
+    const note = typeof req.body?.note === 'string' ? req.body.note.trim() : ''
+    const allowedOutcomes = [
+      'CONFIRMED_SUSPICIOUS',
+      'BENIGN',
+      'FALSE_POSITIVE',
+      'NEEDS_FOLLOW_UP',
+    ]
+
+    if (!Number.isInteger(alertId) || alertId < 1) {
+      return res
+        .status(400)
+        .json({ message: 'alertId must be a positive integer' })
+    }
+
+    if (!allowedOutcomes.includes(outcome)) {
+      return res.status(400).json({ message: 'Select a valid review outcome' })
+    }
+
+    if (!note || note.length > 1000) {
+      return res.status(400).json({
+        message: 'A review note between 1 and 1000 characters is required',
+      })
+    }
+
+    const result = reviewSystemAlert(
+      alertId,
+      req.auth.userId,
+      req.auth.sessionId,
+      outcome,
+      note
+    )
+
+    if (result.error === 'NOT_FOUND') {
+      return res.status(404).json({ message: 'Alert not found' })
+    }
+
+    if (result.error === 'ALREADY_CLOSED') {
+      return res.status(409).json({ message: 'This alert is already closed' })
+    }
+
+    if (result.error) {
+      return res.status(409).json({ message: 'This alert cannot be reviewed' })
+    }
+
+    return res.json({ alert: result.alert })
+  }
+)
+
+router.post(
   '/sessions/:sessionId/terminate',
   authenticateToken,
   authorizeRoles('ADMIN'),
@@ -113,7 +172,7 @@ router.get(
   (req, res) => {
     const sessions = db
       .prepare(
-        'SELECT s.id, s.user_id, u.username, s.role, s.risk_score, s.risk_level, s.mode, s.status, s.started_at, s.last_activity_at FROM sessions s JOIN users u ON u.id = s.user_id ORDER BY s.started_at DESC LIMIT 100'
+        "SELECT s.id, s.user_id, CASE WHEN s.is_simulation = 1 THEN 'DecoyDesk Simulation' ELSE u.username END AS username, s.role, s.risk_score, s.risk_level, s.mode, s.status, s.started_at, s.last_activity_at, s.is_simulation FROM sessions s JOIN users u ON u.id = s.user_id ORDER BY s.started_at DESC LIMIT 100"
       )
       .all()
 

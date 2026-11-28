@@ -337,18 +337,30 @@ async function main() {
       'ADMIN should see the USER session'
     )
 
+    const investigatorSessionBefore = db
+      .prepare('SELECT risk_score, risk_level, mode FROM sessions WHERE id = ?')
+      .get(sessions.INVESTIGATOR.id)
+
+    const simulationSessionResponse = await expectStatus(
+      request(app).post('/api/simulator/session').set(analystAuth),
+      201,
+      'Dedicated simulation session'
+    )
+    const simulationSession = simulationSessionResponse.body.session
+    assert(simulationSession?.role === 'USER' && simulationSession.is_simulation === 1, 'Simulation session must be a synthetic USER session')
+
     const normalScenario = await expectStatus(
       request(app)
         .post('/api/simulator/run')
         .set(analystAuth)
-        .send({ scenario: 'NORMAL_ACTIVITY' }),
+        .send({ scenario: 'NORMAL_ACTIVITY', sessionId: simulationSession.id }),
       201,
       'Normal scenario'
     )
     assert(normalScenario.body.steps.length === 2, 'Normal scenario should create two steps')
 
     const normalInvestigation = await expectStatus(
-      request(app).get('/api/investigation?sessionId=' + encodeURIComponent(sessions.INVESTIGATOR.id)).set(analystAuth),
+      request(app).get('/api/investigation?sessionId=' + encodeURIComponent(simulationSession.id)).set(analystAuth),
       200,
       'Normal investigation'
     )
@@ -365,7 +377,7 @@ async function main() {
       request(app)
         .post('/api/simulator/run')
         .set(analystAuth)
-        .send({ scenario: 'CREDENTIAL_ABUSE' }),
+        .send({ scenario: 'CREDENTIAL_ABUSE', sessionId: simulationSession.id }),
       201,
       'Credential abuse scenario'
     )
@@ -382,13 +394,13 @@ async function main() {
       request(app)
         .post('/api/simulator/run')
         .set(analystAuth)
-        .send({ scenario: 'PRIVILEGE_ABUSE' }),
+        .send({ scenario: 'PRIVILEGE_ABUSE', sessionId: simulationSession.id }),
       201,
       'Privilege abuse scenario'
     )
     const analystInvestigation = await expectStatus(
       request(app)
-        .get('/api/investigation?sessionId=' + encodeURIComponent(sessions.INVESTIGATOR.id))
+        .get('/api/investigation?sessionId=' + encodeURIComponent(simulationSession.id))
         .set(analystAuth),
       200,
       'Analyst scenario investigation'
@@ -405,6 +417,15 @@ async function main() {
       'Privilege abuse detection was not persisted'
     )
     console.log('ADMIN_SCENARIO_DETECTIONS=' + JSON.stringify(analystDetectionNames))
+
+    const investigatorSessionAfter = db
+      .prepare('SELECT risk_score, risk_level, mode FROM sessions WHERE id = ?')
+      .get(sessions.INVESTIGATOR.id)
+    assert(
+      JSON.stringify(investigatorSessionAfter) === JSON.stringify(investigatorSessionBefore),
+      'Controlled scenarios must not change the investigator ADMIN session'
+    )
+    console.log('ADMIN_SIMULATION_SESSION_ISOLATION=PASS')
 
     const selectedInvestigation = await expectStatus(
       request(app)
@@ -733,6 +754,9 @@ async function main() {
     console.log('AUDIT_COUNTS=' + JSON.stringify(counts))
     console.log('DEEP_AUDIT_GATE=PASS')
   } finally {
+    if (users.INVESTIGATOR) {
+      db.prepare('DELETE FROM users WHERE username = ?').run('decoydesk-simulation-' + users.INVESTIGATOR.id)
+    }
     for (const user of Object.values(users)) {
       db.prepare('DELETE FROM users WHERE id = ?').run(user.id)
     }

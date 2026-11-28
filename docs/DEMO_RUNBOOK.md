@@ -27,7 +27,8 @@ A 4–5 minute walkthrough of the implemented defensive cyber-deception workflow
 
 - Use a dedicated demo USER account.
 - Open the prepared sensitive synthetic resources in the runbook's demo sequence until the session enters DECEPTION mode.
-- Show that the same public file names remain visible and the user-facing response does not expose internal deception markers.
+- Show that the same public file names remain visible while the backing content switches to the paired DECOY copy.
+- Explain that both the visible Open route and the direct preview API record the view and re-evaluate policy before returning content. If a decoy pair is unavailable, the request is blocked rather than returning NORMAL content.
 - Do not use a personal account or real documents for this demonstration.
 
 **Say:** “The behaviour is simulated inside the application. Decoy resources are database-backed training artifacts; the application does not create traps in real Windows folders.”
@@ -37,6 +38,8 @@ A 4–5 minute walkthrough of the implemented defensive cyber-deception workflow
 - Sign in as ADMIN and complete the required authenticator/TOTP step.
 - Open Command Center, Session Monitor, and Security Center.
 - Explain the chain: activity → event → detection → risk update → policy decision → workspace response → alert/evidence.
+- Run a controlled scenario and show the persistent Scenario Outcome Scorecard: expected detection (30), risk update (20), policy response (25), alert linkage (15), and safe synthetic evidence (10).
+- Explain that the scorecard checks scenario-engine consistency; it does not grade a human analyst or prove real-world detection coverage.
 - If using **Run full attack chain**, state that it is a controlled synthetic scenario, not a real exploit.
 
 ### 4. Security Investigation (about 60 seconds)

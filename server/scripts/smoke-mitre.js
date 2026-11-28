@@ -64,35 +64,70 @@ async function main() {
       throw new Error('CREDENTIALS_VIEW_HTTP_' + credentialsView.status)
     }
 
+    const simulationSessionResponse = await fetch(
+      baseUrl + '/api/simulator/session',
+      { method: 'POST', headers }
+    )
+    if (simulationSessionResponse.status !== 201) {
+      throw new Error('SIMULATION_SESSION_HTTP_' + simulationSessionResponse.status)
+    }
+    const simulationSessionData = await simulationSessionResponse.json()
+    const simulationSession = simulationSessionData.session
+    if (!simulationSession || simulationSession.is_simulation !== 1) {
+      throw new Error('SIMULATION_SESSION_INVALID')
+    }
+
     const scenario = await fetch(baseUrl + '/api/simulator/run', {
       method: 'POST',
       headers: {
         ...headers,
         'content-type': 'application/json',
       },
-      body: JSON.stringify({ scenario: 'SUSPICIOUS_BURST' }),
+      body: JSON.stringify({
+        scenario: 'SUSPICIOUS_BURST',
+        sessionId: simulationSession.id,
+      }),
     })
 
     if (scenario.status !== 201) {
       throw new Error('SIMULATOR_HTTP_' + scenario.status)
     }
 
-    const response = await fetch(baseUrl + '/api/mitre', { headers })
-    if (response.status !== 200) {
-      throw new Error('MITRE_HTTP_' + response.status)
+    const adminMitreResponse = await fetch(baseUrl + '/api/mitre', { headers })
+    if (adminMitreResponse.status !== 200) {
+      throw new Error('ADMIN_MITRE_HTTP_' + adminMitreResponse.status)
     }
 
-    const result = await response.json()
-    const mapping = new Map(
-      result.mappings.map((item) => [item.techniqueId, item])
+    const adminMitre = await adminMitreResponse.json()
+    const adminMapping = new Map(
+      adminMitre.mappings.map((item) => [item.techniqueId, item])
     )
-
-    for (const techniqueId of ['T1078', 'T1083', 'T1005', 'T1552.001']) {
-      if (!mapping.get(techniqueId)?.observed) {
-        throw new Error(techniqueId + '_NOT_OBSERVED')
+    for (const techniqueId of ['T1078', 'T1083', 'T1552.001']) {
+      if (!adminMapping.get(techniqueId)?.observed) {
+        throw new Error(techniqueId + '_NOT_OBSERVED_IN_ADMIN_SESSION')
       }
+      if (!adminMapping.get(techniqueId)?.simulationOnly) {
+        throw new Error(techniqueId + '_SAFETY_FLAG_MISSING')
+      }
+    }
 
-      if (!mapping.get(techniqueId)?.simulationOnly) {
+    const simulationMitreResponse = await fetch(
+      baseUrl + '/api/mitre?sessionId=' + encodeURIComponent(simulationSession.id),
+      { headers }
+    )
+    if (simulationMitreResponse.status !== 200) {
+      throw new Error('SIMULATION_MITRE_HTTP_' + simulationMitreResponse.status)
+    }
+
+    const simulationMitre = await simulationMitreResponse.json()
+    const simulationMapping = new Map(
+      simulationMitre.mappings.map((item) => [item.techniqueId, item])
+    )
+    for (const techniqueId of ['T1083', 'T1005']) {
+      if (!simulationMapping.get(techniqueId)?.observed) {
+        throw new Error(techniqueId + '_NOT_OBSERVED_IN_SIMULATION')
+      }
+      if (!simulationMapping.get(techniqueId)?.simulationOnly) {
         throw new Error(techniqueId + '_SAFETY_FLAG_MISSING')
       }
     }
@@ -100,6 +135,7 @@ async function main() {
     console.log('MITRE_SMOKE=PASS')
   } finally {
     if (user) {
+      db.prepare('DELETE FROM users WHERE username = ?').run('decoydesk-simulation-' + user.id)
       db.prepare('DELETE FROM users WHERE id = ?').run(user.id)
     }
   }

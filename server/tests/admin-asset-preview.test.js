@@ -34,18 +34,22 @@ describe('Admin synthetic asset preview', () => {
   })
 
   test('ADMIN can preview active NORMAL and DECOY synthetic assets without opening a user session', async () => {
-    const assets = db.prepare(
-      "SELECT id, name, workspace_type FROM assets WHERE is_active = 1 AND workspace_type IN ('NORMAL', 'DECOY') ORDER BY workspace_type, name"
-    ).all()
+    const assets = db
+      .prepare(
+        "SELECT id, name, workspace_type FROM assets WHERE is_active = 1 AND workspace_type IN ('NORMAL', 'DECOY') ORDER BY workspace_type, name"
+      )
+      .all()
     const normal = assets.find((asset) => asset.workspace_type === 'NORMAL')
     const decoy = assets.find((asset) => asset.workspace_type === 'DECOY')
     expect(normal).toBeTruthy()
     expect(decoy).toBeTruthy()
 
     const [normalResponse, decoyResponse] = await Promise.all([
-      request(app).get('/api/admin/assets/' + encodeURIComponent(normal.id) + '/preview')
+      request(app)
+        .get('/api/admin/assets/' + encodeURIComponent(normal.id) + '/preview')
         .set('Authorization', 'Bearer ' + token),
-      request(app).get('/api/admin/assets/' + encodeURIComponent(decoy.id) + '/preview')
+      request(app)
+        .get('/api/admin/assets/' + encodeURIComponent(decoy.id) + '/preview')
         .set('Authorization', 'Bearer ' + token),
     ])
 
@@ -61,20 +65,62 @@ describe('Admin synthetic asset preview', () => {
     expect(decoyResponse.body.preview.format).toBeTruthy()
 
     // Regression: the Employee_List spreadsheet endpoint must return rows for the modal.
-    const employeeAsset = assets.find((asset) => asset.name === 'Employee_List.xlsx' && asset.workspace_type === 'DECOY')
+    const employeeAsset = assets.find(
+      (asset) =>
+        asset.name === 'Employee_List.xlsx' && asset.workspace_type === 'DECOY'
+    )
     expect(employeeAsset).toBeTruthy()
     const employeeResponse = await request(app)
-      .get('/api/admin/assets/' + encodeURIComponent(employeeAsset.id) + '/preview?name=Employee_List.xlsx&workspaceType=DECOY&type=SPREADSHEET')
+      .get(
+        '/api/admin/assets/' +
+          encodeURIComponent(employeeAsset.id) +
+          '/preview?name=Employee_List.xlsx&workspaceType=DECOY&type=SPREADSHEET'
+      )
       .set('Authorization', 'Bearer ' + token)
     expect(employeeResponse.status).toBe(200)
     expect(employeeResponse.body.preview.format).toBe('SPREADSHEET')
     expect(employeeResponse.body.preview.columns.length).toBeGreaterThan(0)
     expect(employeeResponse.body.preview.rows.length).toBeGreaterThan(0)
 
-    const audit = db.prepare(
-      "SELECT COUNT(*) AS count FROM audit_logs WHERE user_id = ? AND action = 'ADMIN_SYNTHETIC_ASSET_PREVIEWED'"
-    ).get(admin.id)
+    const audit = db
+      .prepare(
+        "SELECT COUNT(*) AS count FROM audit_logs WHERE user_id = ? AND action = 'ADMIN_SYNTHETIC_ASSET_PREVIEWED'"
+      )
+      .get(admin.id)
     expect(audit.count).toBeGreaterThanOrEqual(2)
+  })
+
+  test('high-risk or monitored ADMIN sessions cannot use governance preview to bypass workspace policy', async () => {
+    const normal = db
+      .prepare(
+        "SELECT id FROM assets WHERE is_active = 1 AND workspace_type = 'NORMAL' ORDER BY name LIMIT 1"
+      )
+      .get()
+    expect(normal).toBeTruthy()
+
+    const sessionId = db
+      .prepare(
+        "SELECT id FROM sessions WHERE user_id = ? AND status = 'ACTIVE' ORDER BY started_at DESC LIMIT 1"
+      )
+      .get(admin.id).id
+
+    try {
+      db.prepare(
+        "UPDATE sessions SET risk_score = 35, risk_level = 'MEDIUM', mode = 'MONITORED' WHERE id = ?"
+      ).run(sessionId)
+
+      const denied = await request(app)
+        .get('/api/admin/assets/' + encodeURIComponent(normal.id) + '/preview')
+        .set('Authorization', 'Bearer ' + token)
+
+      expect(denied.status).toBe(403)
+      expect(denied.body.preview).toBeUndefined()
+      expect(denied.body.message).toMatch(/LOW-risk NORMAL session/i)
+    } finally {
+      db.prepare(
+        "UPDATE sessions SET risk_score = 5, risk_level = 'LOW', mode = 'NORMAL' WHERE id = ?"
+      ).run(sessionId)
+    }
   })
 
   test('non-admins cannot access the admin asset preview endpoint', async () => {
@@ -90,9 +136,11 @@ describe('Admin synthetic asset preview', () => {
         username: user.username,
         password,
       })
-      const asset = db.prepare(
-        "SELECT id FROM assets WHERE is_active = 1 AND workspace_type = 'DECOY' LIMIT 1"
-      ).get()
+      const asset = db
+        .prepare(
+          "SELECT id FROM assets WHERE is_active = 1 AND workspace_type = 'DECOY' LIMIT 1"
+        )
+        .get()
       const denied = await request(app)
         .get('/api/admin/assets/' + encodeURIComponent(asset.id) + '/preview')
         .set('Authorization', 'Bearer ' + signedIn.body.token)

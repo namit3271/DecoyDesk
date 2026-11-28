@@ -115,7 +115,9 @@ describe('DecoyDesk API', () => {
       expect(loginData.session).not.toHaveProperty('mode')
 
       const storedSession = db
-        .prepare('SELECT risk_score, risk_level, mode FROM sessions WHERE id = ?')
+        .prepare(
+          'SELECT risk_score, risk_level, mode FROM sessions WHERE id = ?'
+        )
         .get(loginData.session.id)
 
       expect(storedSession.risk_score).toBeGreaterThanOrEqual(35)
@@ -185,7 +187,7 @@ describe('DecoyDesk API', () => {
     }
   })
 
-  test('USER can open and download a synthetic asset with telemetry', async () => {
+  test('USER can download in NORMAL mode but exports are blocked once risk moves the session to MONITORED', async () => {
     const password = 'Test_' + crypto.randomBytes(10).toString('hex')
     const user = await createUser({
       username: unique('jest_file_user'),
@@ -198,39 +200,72 @@ describe('DecoyDesk API', () => {
       const auth = { Authorization: 'Bearer ' + loginData.token }
 
       const workspace = await request(app).get('/api/workspace').set(auth)
-      const asset = workspace.body.assets.find((item) => item.name === 'Payroll.xlsx')
-      expect(asset).toBeTruthy()
+      const sensitiveAsset = workspace.body.assets.find(
+        (item) => item.name === 'Payroll.xlsx'
+      )
+      const mediumAsset = workspace.body.assets.find(
+        (item) => item.name === 'Project_Report.pdf'
+      )
+      expect(sensitiveAsset).toBeTruthy()
+      expect(mediumAsset).toBeTruthy()
 
-      const downloaded = await request(app)
-        .post('/api/workspace/assets/' + asset.id + '/download')
+      const normalDownload = await request(app)
+        .post('/api/workspace/assets/' + mediumAsset.id + '/download')
         .set(auth)
 
-      expect(downloaded.status).toBe(201)
-      expect(downloaded.body.download.completed).toBe(true)
-      expect(downloaded.body.download.filename).toBe('Payroll.xlsx')
-      expect(downloaded.body.download.contentType).toBe(
-        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-      )
-      expect(downloaded.body.download.contentBase64).toBeTruthy()
-      expect(downloaded.body.download.sizeBytes).toBeGreaterThan(500)
+      expect(normalDownload.status).toBe(201)
+      expect(normalDownload.body.download.completed).toBe(true)
+      expect(normalDownload.body.download.filename).toBe('Project_Report.pdf')
+      expect(normalDownload.body.download.contentType).toBe('application/pdf')
+      expect(normalDownload.body.download.contentBase64).toBeTruthy()
+      expect(normalDownload.body.download.sizeBytes).toBeGreaterThan(500)
       expect(
-        Buffer.from(downloaded.body.download.contentBase64, 'base64')
+        Buffer.from(normalDownload.body.download.contentBase64, 'base64')
           .subarray(0, 4)
-          .toString('hex')
-      ).toBe('504b0304')
-      expect(downloaded.body.event).toBeUndefined()
-      expect(downloaded.body.pipeline).toBeUndefined()
-      expect(downloaded.body.preview.banner).toBeUndefined()
+          .toString('ascii')
+      ).toBe('%PDF')
+      expect(normalDownload.body.event).toBeUndefined()
+      expect(normalDownload.body.pipeline).toBeUndefined()
+      expect(normalDownload.body.preview.banner).toBeUndefined()
+
+      const blockedSensitive = await request(app)
+        .post('/api/workspace/assets/' + sensitiveAsset.id + '/download')
+        .set(auth)
+
+      expect(blockedSensitive.status).toBe(403)
+      expect(blockedSensitive.body.code).toBe('MONITORED_DOWNLOAD_BLOCKED')
+      expect(blockedSensitive.body.download).toBeUndefined()
+
+      const session = db
+        .prepare('SELECT risk_level, mode FROM sessions WHERE id = ?')
+        .get(loginData.session.id)
+      expect(session.risk_level).toBe('MEDIUM')
+      expect(session.mode).toBe('MONITORED')
+
+      const monitoredMediumDownload = await request(app)
+        .post('/api/workspace/assets/' + mediumAsset.id + '/download')
+        .set(auth)
+      expect(monitoredMediumDownload.status).toBe(201)
+      expect(monitoredMediumDownload.body.download.completed).toBe(true)
+
+      const blockAudit = db
+        .prepare(
+          "SELECT details_json FROM audit_logs WHERE session_id = ? AND action = 'ASSET_DOWNLOAD_POLICY_BLOCKED' ORDER BY id DESC LIMIT 1"
+        )
+        .get(loginData.session.id)
+      expect(JSON.parse(blockAudit.details_json).reason).toBe(
+        'MONITORED_SENSITIVE_DOWNLOAD'
+      )
 
       const searched = await request(app)
         .post('/api/workspace/search')
         .set(auth)
-        .send({ query: asset.name.split('.')[0] })
+        .send({ query: sensitiveAsset.name.split('.')[0] })
 
       expect(searched.status).toBe(200)
       expect(searched.body.resultCount).toBeGreaterThan(0)
       expect(
-        searched.body.assets.some((item) => item.name === asset.name)
+        searched.body.assets.some((item) => item.name === sensitiveAsset.name)
       ).toBe(true)
     } finally {
       db.prepare('DELETE FROM users WHERE id = ?').run(user.id)
@@ -289,32 +324,44 @@ describe('DecoyDesk API', () => {
 
   test('deception portal interaction creates dedicated detection evidence', async () => {
     const password = 'Test_' + crypto.randomBytes(10).toString('hex')
-    const analyst = await createUser({
-      username: unique('jest_portal_analyst'),
+    const admin = await createUser({
+      username: unique('jest_portal_admin'),
       password,
       role: 'ADMIN',
     })
+    const user = await createUser({
+      username: unique('jest_portal_user'),
+      password,
+      role: 'USER',
+    })
 
     try {
-      const loginData = await login(analyst.username, password)
-      const auth = { Authorization: 'Bearer ' + loginData.token }
+      const adminLogin = await login(admin.username, password)
+      const userLogin = await login(user.username, password)
+      const adminAuth = { Authorization: 'Bearer ' + adminLogin.token }
+      const userAuth = { Authorization: 'Bearer ' + userLogin.token }
 
-      const simulation = await request(app)
-        .post('/api/simulator/run')
-        .set(auth)
-        .send({ scenario: 'SUSPICIOUS_BURST' })
+      const workspace = await request(app).get('/api/workspace').set(userAuth)
+      expect(workspace.status).toBe(200)
 
-      expect(simulation.status).toBe(201)
+      for (const asset of workspace.body.assets.slice(0, 5)) {
+        const opened = await request(app)
+          .post('/api/workspace/assets/' + asset.id + '/open')
+          .set(userAuth)
+        expect(opened.status).toBe(201)
+      }
 
       const portal = await request(app)
         .post('/api/workspace/decoy-portal/interact')
-        .set(auth)
-
+        .set(userAuth)
       expect(portal.status).toBe(201)
 
       const investigation = await request(app)
-        .get('/api/investigation')
-        .set(auth)
+        .get(
+          '/api/investigation?sessionId=' +
+            encodeURIComponent(userLogin.session.id)
+        )
+        .set(adminAuth)
 
       expect(investigation.status).toBe(200)
       expect(
@@ -323,7 +370,7 @@ describe('DecoyDesk API', () => {
         )
       ).toBe(true)
     } finally {
-      db.prepare('DELETE FROM users WHERE id = ?').run(analyst.id)
+      db.prepare('DELETE FROM users WHERE id IN (?, ?)').run(admin.id, user.id)
     }
   })
 
@@ -554,22 +601,38 @@ describe('DecoyDesk API', () => {
     }
   })
 
-  test('suspicious burst drives risk and deception policy', async () => {
+  test('suspicious burst changes only the isolated simulation session', async () => {
     const password = 'Test_' + crypto.randomBytes(10).toString('hex')
-    const user = await createUser({
-      username: unique('jest_sim'),
+    const admin = await createUser({
+      username: unique('jest_sim_admin'),
       password,
       role: 'ADMIN',
     })
 
     try {
-      const loginData = await login(user.username, password)
+      const loginData = await login(admin.username, password)
       const auth = { Authorization: 'Bearer ' + loginData.token }
+      const adminStateBefore = db
+        .prepare(
+          'SELECT risk_score, risk_level, mode FROM sessions WHERE id = ?'
+        )
+        .get(loginData.session.id)
+      const dashboardBefore = await request(app).get('/api/dashboard').set(auth)
+
+      const started = await request(app)
+        .post('/api/simulator/session')
+        .set(auth)
+      expect(started.status).toBe(201)
+      expect(started.body.session.is_simulation).toBe(1)
+      const simulationSessionId = started.body.session.id
 
       const simulation = await request(app)
         .post('/api/simulator/run')
         .set(auth)
-        .send({ scenario: 'SUSPICIOUS_BURST' })
+        .send({
+          scenario: 'SUSPICIOUS_BURST',
+          sessionId: simulationSessionId,
+        })
 
       expect(simulation.status).toBe(201)
       expect(simulation.body.steps).toHaveLength(5)
@@ -582,15 +645,40 @@ describe('DecoyDesk API', () => {
         'DECEPTION'
       )
 
-      const dashboard = await request(app).get('/api/dashboard').set(auth)
-      expect(dashboard.body.session.risk_level).toBe('HIGH')
-      expect(dashboard.body.session.mode).toBe('DECEPTION')
+      const adminStateAfter = db
+        .prepare(
+          'SELECT risk_score, risk_level, mode FROM sessions WHERE id = ?'
+        )
+        .get(loginData.session.id)
+      expect(adminStateAfter).toEqual(adminStateBefore)
 
-      const replay = await request(app).get('/api/replay').set(auth)
+      const dashboardAfter = await request(app).get('/api/dashboard').set(auth)
+      expect(dashboardAfter.body.session).toEqual(
+        expect.objectContaining(adminStateBefore)
+      )
+      expect(dashboardAfter.body.global.activeSessions).toBe(
+        dashboardBefore.body.global.activeSessions
+      )
+
+      const replay = await request(app)
+        .get('/api/replay?sessionId=' + encodeURIComponent(simulationSessionId))
+        .set(auth)
       expect(replay.status).toBe(200)
       expect(replay.body.timeline.length).toBeGreaterThan(0)
+
+      const investigation = await request(app)
+        .get(
+          '/api/investigation?sessionId=' +
+            encodeURIComponent(simulationSessionId)
+        )
+        .set(auth)
+      expect(investigation.status).toBe(200)
+      expect(investigation.body.session.is_simulation).toBe(1)
     } finally {
-      db.prepare('DELETE FROM users WHERE id = ?').run(user.id)
+      db.prepare('DELETE FROM users WHERE username = ?').run(
+        'decoydesk-simulation-' + admin.id
+      )
+      db.prepare('DELETE FROM users WHERE id = ?').run(admin.id)
     }
   })
 })

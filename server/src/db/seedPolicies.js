@@ -15,7 +15,7 @@ function seedPolicies() {
       targetMode: 'MONITORED',
       priority: 20,
       description:
-        'Keep medium-risk sessions operational with enhanced monitoring.',
+        'Keep medium-risk sessions operational with enhanced monitoring while restricting sensitive and burst downloads.',
     },
     {
       name: 'DECEPTION_HIGH_RISK',

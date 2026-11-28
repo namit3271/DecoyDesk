@@ -30,7 +30,7 @@ try {
 }
 ```
 
-Latest recorded final-regression result for the code checkpoint: **PASS** — 11 Jest suites / 55 tests; 15 smoke checks; frontend ESLint and production build; Electron navigation-security tests; deep audit; Electron E2E; zero renderer errors. Re-run the gate after code changes and retain the current run's log rather than presenting an older pass as new.
+Latest verified acceptance result (27 November 2026): **PASS** — 16 Jest suites / 73 tests; all 15 API smoke scenarios; frontend ESLint and Vite production build; Electron navigation-security tests (2/2); Electron syntax checks; deep audit; Electron E2E including the scorecard UI; and zero renderer errors. The run used a disposable database under `.audit-temp`; it did not use the live demo database. Re-run the gate after code changes and do not present an older pass as current.
 
 ## USER manual check
 
@@ -41,6 +41,10 @@ Latest recorded final-regression result for the code checkpoint: **PASS** — 11
 - [ ] Open synthetic resources until the prepared scenario switches the session to DECEPTION.
 - [ ] Public catalog remains 17 stable entries; content changes through the same public identifiers.
 - [ ] USER responses do not expose internal NORMAL/DECOY markers or internal backing IDs.
+- [ ] Direct GET preview records an ASSET_VIEW event and applies the same final-mode decision as Open.
+- [ ] If a preview/open event changes the session to DECEPTION, the same response contains only the paired DECOY preview.
+- [ ] If a DECOY counterpart is missing, preview/open returns a fail-closed response without preview content.
+- [ ] HIGH/CRITICAL risk outside DECEPTION cannot retrieve content through direct preview.
 - [ ] USER cannot access Security Investigation, Security Center, or administration APIs.
 
 ## ADMIN manual check
@@ -52,7 +56,10 @@ Latest recorded final-regression result for the code checkpoint: **PASS** — 11
 - [ ] Security Investigation shows timeline, source IP, outcome/action, session, related alerts, and recent sessions.
 - [ ] Search/filter works on the investigation view.
 - [ ] The demo ADMIN login is visible as an event, but the password is not rendered.
-- [ ] Administration is accessible only from an eligible LOW-risk, NORMAL ADMIN session.
+- [ ] Administration mutations and synthetic asset governance preview are available only from an eligible LOW-risk, NORMAL ADMIN session.
+- [ ] A MEDIUM/HIGH-risk ADMIN cannot fetch synthetic asset content through the Administration preview endpoint.
+- [ ] Scenario Outcome Scorecards persist after a scenario run and report detection, risk, policy, alert and synthetic-evidence checks.
+- [ ] One ADMIN cannot read another ADMIN's simulation scorecards.
 - [ ] High-impact user/rule/policy/asset changes are audited.
 - [ ] USER receives 403 on the protected investigation API; missing authentication receives 401.
 

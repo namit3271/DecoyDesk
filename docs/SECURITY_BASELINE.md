@@ -8,16 +8,18 @@ This document records implemented controls and the boundary between a classroom-
 
 ## Trust boundaries and threat model
 
-| Boundary / threat | Example | Current control |
-|---|---|---|
-| Identity abuse | Repeated password guesses | bcrypt password hashes, bounded credential lengths, dedicated auth rate limit, general API rate limit, failed-login evidence |
-| Stolen/replayed session | Use a token after logout or session expiry | Server-side active-session lookup, account status check, idle timeout, explicit HS256 allowlist, issuer/audience validation |
-| Privilege escalation | USER calls an admin endpoint directly | Server-side role authorization; admin mutations require an active LOW-risk NORMAL session |
-| Admin account takeover | Password alone is stolen | Admin MFA with six-digit TOTP challenge, expiring one-use challenge, encrypted TOTP secret, replay-step prevention |
-| Browser-origin abuse | A hostile web page calls the local API | Explicit CORS allowlist; packaged app uses a same-origin custom protocol and a loopback-only API proxy |
-| Renderer navigation abuse | A lookalike URL starts with the allowed development URL | Parsed protocol/hostname/port checks; popup navigation denied; packaged builds do not expose a remote-debugging port |
-| Sensitive data disclosure | Browser or intermediary reuses a cached session/file response | Helmet security headers, no-store response headers, bounded JSON body, generic API errors |
-| Detection evasion / investigation | Suspicious actions need review | Structured synthetic events, risk/policy records, alert and audit views; detections are evidence, not proof of attacker identity |
+| Boundary / threat                 | Example                                                           | Current control                                                                                                                                                |
+| --------------------------------- | ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Identity abuse                    | Repeated password guesses                                         | bcrypt password hashes, bounded credential lengths, dedicated auth rate limit, general API rate limit, failed-login evidence                                   |
+| Stolen/replayed session           | Use a token after logout or session expiry                        | Server-side active-session lookup, account status check, idle timeout, explicit HS256 allowlist, issuer/audience validation                                    |
+| Privilege escalation              | USER calls an admin endpoint directly                             | Server-side role authorization; admin mutations require an active LOW-risk NORMAL session                                                                      |
+| Content-access path bypass        | A caller uses a direct preview/open API instead of the visible UI | Open and direct preview use the same synchronous event/detection/risk/policy service; ADMIN governance preview requires a trusted LOW-risk NORMAL session      |
+| Bulk download behaviour           | A session downloads multiple assets rapidly                       | Per-session download rate limit, synchronous detection/risk/policy evaluation, decoy-variant delivery after DECEPTION transition, and audited policy decisions |
+| Admin account takeover            | Password alone is stolen                                          | Admin MFA with six-digit TOTP challenge, expiring one-use challenge, encrypted TOTP secret, replay-step prevention                                             |
+| Browser-origin abuse              | A hostile web page calls the local API                            | Explicit CORS allowlist; packaged app uses a same-origin custom protocol and a loopback-only API proxy                                                         |
+| Renderer navigation abuse         | A lookalike URL starts with the allowed development URL           | Parsed protocol/hostname/port checks; popup navigation denied; packaged builds do not expose a remote-debugging port                                           |
+| Sensitive data disclosure         | Browser or intermediary reuses a cached session/file response     | Helmet security headers, no-store response headers, bounded JSON body, generic API errors                                                                      |
+| Detection evasion / investigation | Suspicious actions need review                                    | Structured synthetic events, risk/policy records, alert and audit views; detections are evidence, not proof of attacker identity                               |
 
 ## Implemented baseline
 
@@ -27,6 +29,10 @@ This document records implemented controls and the boundary between a classroom-
 - **Adaptive control:** suspicious/high-risk admin sessions remain observable but high-impact administrative mutations are blocked until a LOW-risk NORMAL session is used.
 - **Desktop boundary:** Electron context isolation, sandboxing, Node integration disabled, web security enabled, external popups denied, navigation origin validated and browser permissions denied by default.
 - **API hardening:** Helmet, no-store cache headers, a response request ID, JSON body-size limit, CORS allowlist, unknown-route JSON response and global/auth rate limits.
+- **Content access enforcement:** POST open and direct GET preview both record an ASSET_VIEW event, synchronously run detection/risk/policy evaluation, re-read the session, then return the final NORMAL/DECOY variant or fail closed. This applies to USER and ADMIN workspace routes; no paired decoy means no NORMAL fallback.
+- **ADMIN governance preview:** inspecting a synthetic asset from Administration requires an active LOW-risk NORMAL ADMIN session. High-risk ADMIN sessions retain monitoring and investigation access but cannot use this endpoint to retrieve NORMAL content.
+- **Download policy enforcement:** downloads are limited per authenticated session; each download event runs through detection, risk and policy evaluation before the response artifact is generated. In MONITORED mode, HIGH/CRITICAL sensitivity downloads are denied before content is returned, and a recent DOWNLOAD_BURST detection blocks subsequent exports; lower-sensitivity files remain available when no bulk-download pattern has fired. If the resulting session mode is DECEPTION, the route serves the paired synthetic decoy for either role and fails closed if that decoy is unavailable. HIGH/CRITICAL risk outside DECEPTION also fails closed. The requested/delivered variant and policy decision are audited.
+- **Scenario outcome scorecard:** controlled simulation runs persist objective checks for expected detection, risk assessment, policy response, alert linkage and safe synthetic evidence. This is a workflow consistency check, not a human-skill grade or a real-world detection guarantee.
 - **Synthetic workspace:** decoy and normal assets are application-generated training artifacts and are not written into arbitrary real user folders.
 
 ## Production configuration
@@ -43,6 +49,8 @@ Do not commit `server/.env`, database files, tokens or generated logs. Do not se
 
 - This is a security-focused educational build, **not an independently penetration-tested or production-certified product**.
 - Local users with filesystem access can inspect or modify the SQLite database and local application files; database-at-rest encryption and tamper-evident remote audit storage are not implemented.
+- The workspace contains synthetic training resources, not real organisation documents. Per-document business ACLs, enterprise DLP and endpoint controls are not implemented; after an ordinary plaintext copy reaches a client, the server cannot recall it.
+- Detection is rule-based and threshold-driven. The first requests before a multi-event burst reaches its threshold may already have been delivered; repeated activity may also be missed if it falls outside configured correlation windows. A recorded alert is a signal for investigation, not proof of malicious intent.
 - The API rate limiter is process-local; multi-instance deployment needs a shared store and per-account abuse controls.
 - Code signing, signed auto-updates, packaged-installer verification, backup/restore drills, operational alerting and a formal incident-response process still need deployment work.
 - MFA currently protects the administrator flow; production identity policy for every role should be decided before real organizational use.

@@ -60,7 +60,7 @@ async function createDemoUsers() {
 
   for (const role of ['USER', 'ADMIN']) {
     const user = await createUser({
-      username: unique('e2e_' + role.toLowerCase()),
+      username: unique('demo_' + role.toLowerCase()),
       password,
       role,
     })
@@ -602,7 +602,126 @@ async function runAdminOperationsFlow(window, user) {
 
   await clickButton(window, 'Security Center')
   await waitForText(window, 'Evidence, triage and response.')
-  await captureScreenshot(window, 'e2e-analyst-security.png')
+  await waitForText(window, 'Start simulation session')
+  await clickButton(window, 'Start simulation session')
+  await waitForText(window, 'DecoyDesk Simulation · USER')
+
+  await clickButton(window, 'Run complete simulation')
+  await waitForText(
+    window,
+    'Step 3/3: decoy interaction captured in the simulation session.'
+  )
+  await waitForText(window, 'Why this detection fired')
+  await waitForText(window, 'DECOY_ASSET_INTERACTION')
+
+  const simulationUiCheck = await window.webContents.executeJavaScript(
+    `(() => {
+      const body = document.body?.innerText || ''
+      return {
+        simulationSessionVisible: body.includes('DecoyDesk Simulation · USER'),
+        simulationBadgeVisible: body.includes('Simulation'),
+        detectionRuleVisible: body.includes('DECOY_ASSET_INTERACTION'),
+        detectionExplanationVisible: body.toLowerCase().includes('why this detection fired'),
+        decoyExplanationVisible: body.includes('A file from the deception workspace was opened.'),
+        riskContributionVisible: body.toLowerCase().includes('risk contribution'),
+        sessionRiskVisible: body.toLowerCase().includes('session risk after detection'),
+        linkedAlertVisible: body.toLowerCase().includes('linked alert'),
+        policyResponseVisible: body.toLowerCase().includes('policy response'),
+        policyTransitionVisible: body.includes('NORMAL → DECEPTION'),
+        scorecardVisible: body.toLowerCase().includes('scenario outcome scorecard'),
+        scorecardDetectionCheck: body.toLowerCase().includes('detection') && body.includes('30/30'),
+        scorecardRiskCheck: body.toLowerCase().includes('risk') && body.includes('20/20'),
+        scorecardPolicyCheck: body.toLowerCase().includes('policy') && body.includes('25/25'),
+        scorecardAlertCheck: body.toLowerCase().includes('alert') && body.includes('15/15'),
+        scorecardEvidenceCheck: body.toLowerCase().includes('evidence') && body.includes('10/10'),
+        scorecardHonestyNote: body.toLowerCase().includes('not human analyst skill'),
+        rawEvidencePreBlocks: document.querySelectorAll('pre').length,
+      }
+    })()`,
+    true
+  )
+  assert(
+    simulationUiCheck.simulationSessionVisible &&
+      simulationUiCheck.simulationBadgeVisible &&
+      simulationUiCheck.detectionRuleVisible &&
+      simulationUiCheck.detectionExplanationVisible &&
+      simulationUiCheck.decoyExplanationVisible &&
+      simulationUiCheck.riskContributionVisible &&
+      simulationUiCheck.sessionRiskVisible &&
+      simulationUiCheck.linkedAlertVisible &&
+      simulationUiCheck.policyResponseVisible &&
+      simulationUiCheck.policyTransitionVisible &&
+      simulationUiCheck.scorecardVisible &&
+      simulationUiCheck.scorecardDetectionCheck &&
+      simulationUiCheck.scorecardRiskCheck &&
+      simulationUiCheck.scorecardPolicyCheck &&
+      simulationUiCheck.scorecardAlertCheck &&
+      simulationUiCheck.scorecardEvidenceCheck &&
+      simulationUiCheck.scorecardHonestyNote &&
+      simulationUiCheck.rawEvidencePreBlocks === 0,
+    'Isolated simulation or explainable evidence UI did not render correctly: ' +
+      JSON.stringify(simulationUiCheck)
+  )
+  await captureScreenshot(window, 'e2e-admin-scenario-scorecard.png')
+  console.log(
+    'E2E_SIMULATION_AND_EVIDENCE_UI=PASS ' + JSON.stringify(simulationUiCheck)
+  )
+
+  const reviewSubmitted = await window.webContents.executeJavaScript(
+    `(() => {
+      const outcome = Array.from(document.querySelectorAll('select')).find(
+        (element) => Array.from(element.options).some((option) => option.value === 'FALSE_POSITIVE')
+      )
+      const note = Array.from(document.querySelectorAll('textarea')).find(
+        (element) => element.placeholder === 'Explain why you selected this outcome...'
+      )
+      const submit = Array.from(document.querySelectorAll('button')).find(
+        (element) => element.innerText.trim() === 'Record review'
+      )
+      if (!outcome || !note || !submit) return false
+
+      const setValue = (element, value, prototype) => {
+        const setter = Object.getOwnPropertyDescriptor(prototype, 'value').set
+        setter.call(element, value)
+        element.dispatchEvent(new Event('input', { bubbles: true }))
+        element.dispatchEvent(new Event('change', { bubbles: true }))
+      }
+      setValue(outcome, 'FALSE_POSITIVE', HTMLSelectElement.prototype)
+      setValue(note, 'Controlled E2E review: the scenario was generated by the isolated simulator.', HTMLTextAreaElement.prototype)
+      submit.click()
+      return true
+    })()`,
+    true
+  )
+  assert(
+    reviewSubmitted,
+    'Admin could not submit an investigation review from the UI'
+  )
+  await waitForText(window, 'Latest review · False positive')
+  await waitForText(
+    window,
+    'Controlled E2E review: the scenario was generated by the isolated simulator.'
+  )
+  const reviewUiCheck = await window.webContents.executeJavaScript(
+    `(() => {
+      const body = document.body?.innerText || ''
+      return {
+        outcomeSaved: body.toLowerCase().includes('latest review · false positive'),
+        noteSaved: body.includes('Controlled E2E review: the scenario was generated by the isolated simulator.'),
+        closedAlertVisible: Array.from(document.querySelectorAll('article')).some((article) => article.innerText.toLowerCase().includes('latest review · false positive') && article.innerText.includes('CLOSED')),
+      }
+    })()`,
+    true
+  )
+  assert(
+    reviewUiCheck.outcomeSaved &&
+      reviewUiCheck.noteSaved &&
+      reviewUiCheck.closedAlertVisible,
+    'Admin review result did not persist in the UI: ' +
+      JSON.stringify(reviewUiCheck)
+  )
+  console.log('E2E_ADMIN_ALERT_REVIEW_UI=PASS ' + JSON.stringify(reviewUiCheck))
+  await captureScreenshot(window, 'e2e-admin-isolated-investigation-review.png')
 
   // Step 5 regression: the dedicated investigation page must load real API evidence,
   // expose useful correlation fields, and never render the test account password.
@@ -615,6 +734,8 @@ async function runAdminOperationsFlow(window, user) {
   await waitForText(window, 'Authentication & audit timeline')
   await waitForText(window, 'Related security alerts')
   await waitForText(window, 'Recent sessions')
+  await waitForText(window, 'DecoyDesk Simulation')
+  await waitForText(window, 'ALERT_REVIEWED')
   await waitForCondition(
     window,
     `Array.from(document.querySelectorAll('tbody tr')).some((row) => row.innerText.includes('LOGIN_SUCCESS') && row.innerText.includes(${JSON.stringify(user.username)}))`,
@@ -625,6 +746,7 @@ async function runAdminOperationsFlow(window, user) {
       const body = document.body?.innerText || ''
       const headers = Array.from(document.querySelectorAll('table thead th')).map((item) => item.innerText.trim().toLowerCase())
       const search = Boolean(document.querySelector('input[aria-label="Search investigation evidence"]'))
+      const simulationRows = Array.from(document.querySelectorAll('tbody tr')).filter((row) => row.innerText.includes('DecoyDesk Simulation'))
       return {
         search,
         timeline: body.includes('Authentication & audit timeline'),
@@ -633,6 +755,9 @@ async function runAdminOperationsFlow(window, user) {
         session: headers.includes('session'),
         alerts: body.includes('Related security alerts'),
         recentSessions: body.includes('Recent sessions'),
+        simulationSessionVisible: body.includes('DecoyDesk Simulation'),
+        simulationBadgeVisible: simulationRows.some((row) => row.innerText.includes('Simulation')),
+        reviewAuditVisible: body.includes('ALERT_REVIEWED'),
         authenticatedAccountVisible: body.includes(${JSON.stringify(user.username)}),
         testPasswordNotRendered: !body.includes(${JSON.stringify(user.password)}),
       }
@@ -645,7 +770,10 @@ async function runAdminOperationsFlow(window, user) {
       JSON.stringify(investigationCheck)
   )
   await captureScreenshot(window, 'e2e-admin-security-investigation.png')
-  console.log('E2E_ADMIN_SECURITY_INVESTIGATION=PASS ' + JSON.stringify(investigationCheck))
+  console.log(
+    'E2E_ADMIN_SECURITY_INVESTIGATION=PASS ' +
+      JSON.stringify(investigationCheck)
+  )
   console.log('E2E_ADMIN=PASS')
 }
 

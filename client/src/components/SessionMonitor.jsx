@@ -85,7 +85,7 @@ function SessionMonitor({ currentSessionId, onSelectSession, onRefresh }) {
       <SectionCard
         eyebrow="Security operations"
         title="Session Monitor"
-        description="Every authenticated account can have multiple sessions. Risk is evaluated per session, while role controls permissions."
+        description="Every authenticated account can have multiple sessions. Risk is evaluated per session, while role controls permissions. Controlled simulation sessions are labelled separately."
         actions={
           <button
             type="button"
@@ -151,9 +151,16 @@ function SessionMonitor({ currentSessionId, onSelectSession, onRefresh }) {
                       className={`border-t border-slate-800 ${selected ? 'bg-emerald-950/15' : 'bg-slate-900/40'}`}
                     >
                       <td className="px-4 py-4">
-                        <p className="font-bold text-slate-200">
-                          {session.username || 'User #' + session.user_id}
-                        </p>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="font-bold text-slate-200">
+                            {session.username || 'User #' + session.user_id}
+                          </p>
+                          {session.is_simulation === 1 && (
+                            <span className="rounded-full border border-purple-800 bg-purple-950/30 px-2 py-0.5 text-[9px] font-black uppercase text-purple-300">
+                              Simulation
+                            </span>
+                          )}
+                        </div>
                         <p className="mt-1 text-[10px] text-slate-600">
                           {formatSessionId(session.id)}
                         </p>

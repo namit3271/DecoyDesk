@@ -12,7 +12,10 @@ const { applyPolicy } = require('./policyService')
 let dummyPasswordHashPromise
 function getDummyPasswordHash() {
   if (!dummyPasswordHashPromise) {
-    dummyPasswordHashPromise = bcrypt.hash(crypto.randomBytes(32).toString('hex'), 12)
+    dummyPasswordHashPromise = bcrypt.hash(
+      crypto.randomBytes(32).toString('hex'),
+      12
+    )
   }
   return dummyPasswordHashPromise
 }
@@ -40,13 +43,13 @@ async function authenticateUser(username, password) {
     )
     .get(username.trim())
 
-  const passwordHash = user?.password_hash || await getDummyPasswordHash()
+  const passwordHash = user?.password_hash || (await getDummyPasswordHash())
   const matches = await bcrypt.compare(password, passwordHash)
   if (!user || user.is_active !== 1 || !matches) return null
   return user
 }
 
-function createSession(user, request) {
+function createSession(user, request, { isSimulation = false } = {}) {
   const riskAssessment = assessInitialRisk(request, user.username)
   const initialPolicy = evaluatePolicy({
     risk_level: riskAssessment.level,
@@ -57,7 +60,7 @@ function createSession(user, request) {
 
   const createSessionTransaction = db.transaction(() => {
     db.prepare(
-      "INSERT INTO sessions (id, user_id, role, risk_score, risk_level, mode, status, ip_address, user_agent, last_activity_at) VALUES (?, ?, ?, ?, ?, ?, 'ACTIVE', ?, ?, CURRENT_TIMESTAMP)"
+      "INSERT INTO sessions (id, user_id, role, risk_score, risk_level, mode, status, ip_address, user_agent, last_activity_at, is_simulation) VALUES (?, ?, ?, ?, ?, ?, 'ACTIVE', ?, ?, CURRENT_TIMESTAMP, ?)"
     ).run(
       sessionId,
       user.id,
@@ -66,7 +69,8 @@ function createSession(user, request) {
       riskAssessment.level,
       initialMode,
       request.ip,
-      request.get('user-agent') || null
+      request.get('user-agent') || null,
+      isSimulation ? 1 : 0
     )
 
     db.prepare(
@@ -102,7 +106,7 @@ function createSession(user, request) {
 
   return db
     .prepare(
-      'SELECT id, role, risk_score, risk_level, mode, status, started_at FROM sessions WHERE id = ?'
+      'SELECT id, role, risk_score, risk_level, mode, status, started_at, is_simulation FROM sessions WHERE id = ?'
     )
     .get(sessionId)
 }

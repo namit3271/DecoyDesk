@@ -27,13 +27,29 @@ async function main() {
     const loginData = await login(baseUrl, user.username, password)
     const headers = { authorization: 'Bearer ' + loginData.token }
 
+    const simulationSessionResponse = await fetch(
+      baseUrl + '/api/simulator/session',
+      { method: 'POST', headers }
+    )
+    if (simulationSessionResponse.status !== 201) {
+      throw new Error('SIMULATION_SESSION_HTTP_' + simulationSessionResponse.status)
+    }
+    const simulationSessionData = await simulationSessionResponse.json()
+    const simulationSession = simulationSessionData.session
+    if (!simulationSession || simulationSession.is_simulation !== 1) {
+      throw new Error('SIMULATION_SESSION_INVALID')
+    }
+
     const scenario = await fetch(baseUrl + '/api/simulator/run', {
       method: 'POST',
       headers: {
         ...headers,
         'content-type': 'application/json',
       },
-      body: JSON.stringify({ scenario: 'SUSPICIOUS_BURST' }),
+      body: JSON.stringify({
+        scenario: 'SUSPICIOUS_BURST',
+        sessionId: simulationSession.id,
+      }),
     })
 
     if (scenario.status !== 201) {
@@ -41,7 +57,7 @@ async function main() {
     }
 
     const investigation = await fetch(
-      baseUrl + '/api/investigation?search=suspicious',
+      baseUrl + '/api/investigation?search=suspicious&sessionId=' + encodeURIComponent(simulationSession.id),
       { headers }
     )
 
@@ -59,7 +75,10 @@ async function main() {
       throw new Error('INVESTIGATION_SHAPE_INVALID')
     }
 
-    const report = await fetch(baseUrl + '/api/reports/incident', { headers })
+    const report = await fetch(
+      baseUrl + '/api/reports/incident?sessionId=' + encodeURIComponent(simulationSession.id),
+      { headers }
+    )
     if (report.status !== 200) throw new Error('REPORT_HTTP_' + report.status)
 
     const reportData = await report.json()
@@ -120,7 +139,10 @@ async function main() {
 
     console.log('WOW_SMOKE=PASS')
   } finally {
-    if (user) db.prepare('DELETE FROM users WHERE id = ?').run(user.id)
+    if (user) {
+      db.prepare('DELETE FROM users WHERE username = ?').run('decoydesk-simulation-' + user.id)
+      db.prepare('DELETE FROM users WHERE id = ?').run(user.id)
+    }
   }
 }
 

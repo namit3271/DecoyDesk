@@ -65,11 +65,27 @@ No. MITRE mappings and attack-chain scenarios are simulation-only, using synthet
 
 ### 13. How was the project tested?
 
-The latest saved Step 6 regression record reports 11 Jest suites / 55 tests, 15 smoke checks, frontend lint/build, Electron navigation-security checks, a deep audit, and Electron E2E including Security Investigation verification with zero renderer errors. A fresh acceptance run should use a temporary database rather than the live demo database.
+The latest verified acceptance run (27 November 2026) passed 16 Jest suites / 73 tests, all 15 API smoke scenarios, frontend lint/build, Electron navigation-security tests (2/2), Electron syntax checks, deep audit, and Electron E2E including the Scenario Outcome Scorecard and Security Investigation UI with zero renderer errors. It used a disposable database rather than the live demo database.
 
 ### 14. What are the current limitations?
 
-It is not independently penetration-tested or production-certified. Audit storage and database files remain local; local filesystem access can tamper with them. The in-memory limiter is not suitable for multi-instance production. Production operation needs separate deployment, operational monitoring, backup/restore, and security review.
+It is not independently penetration-tested or production-certified. Audit storage and database files remain local; local filesystem access can tamper with them. The in-memory limiter is not suitable for multi-instance production. The detection engine is rule-based and threshold-driven; some requests may be delivered before a burst threshold is reached. Production operation needs separate deployment, operational monitoring, backup/restore, and security review.
+
+### 15. What happens if someone calls the preview API directly instead of using the UI?
+
+The direct GET preview endpoint uses the same workspace access service as the Open action. It records an ASSET_VIEW event, runs detection/risk/policy synchronously, re-reads the session, then returns the permitted NORMAL or DECOY copy. A high-risk policy mismatch or missing decoy pair is blocked before content is returned.
+
+### 16. Can an ADMIN bypass the workspace policy through Administration preview?
+
+No. The synthetic asset-governance preview requires an active LOW-risk NORMAL ADMIN session. High-risk administrators can still monitor, investigate and review alerts, but cannot use the governance preview to fetch NORMAL asset content.
+
+### 17. What does the Scenario Outcome Scorecard measure?
+
+It gives 100 objective points across expected detection (30), risk assessment (20), policy response (25), alert linkage (15), and safe synthetic evidence (10). It checks the scenario engine's configured workflow; it is not an analyst competency grade or a real-world security benchmark.
+
+### 18. Is DecoyDesk an EDR, IDS/IPS or DLP product?
+
+No. It is an application-level cyber-deception and SOC-workflow learning simulation. It does not inspect arbitrary Windows files, observe all network traffic, isolate endpoints or recall plaintext already delivered to a client.
 
 ## If the examiner asks you to prove the result
 

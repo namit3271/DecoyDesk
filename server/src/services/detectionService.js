@@ -71,11 +71,13 @@ function evaluateSensitiveBurst(sessionId, rule) {
 }
 
 function evaluateDecoyInteraction(sessionId, rule) {
+  // Detection runs after every event. Only the current event may trigger this
+  // rule; an old decoy view must not be reused for an unrelated later action.
   const recentEvent = db
     .prepare(
-      "SELECT e.id, e.asset_id, e.created_at, a.name, a.sensitivity, a.workspace_type FROM events e JOIN assets a ON a.id = e.asset_id WHERE e.session_id = ? AND e.event_type = 'ASSET_VIEW' AND a.workspace_type = 'DECOY' ORDER BY e.id DESC LIMIT 1"
+      "SELECT e.id, e.asset_id, e.created_at, a.name, a.sensitivity, a.workspace_type FROM events e JOIN assets a ON a.id = e.asset_id WHERE e.session_id = ? AND e.event_type = 'ASSET_VIEW' AND a.workspace_type = 'DECOY' AND e.id = (SELECT id FROM events WHERE session_id = ? ORDER BY id DESC LIMIT 1) LIMIT 1"
     )
-    .get(sessionId)
+    .get(sessionId, sessionId)
 
   if (!recentEvent) return null
 

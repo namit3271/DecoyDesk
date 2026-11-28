@@ -10,7 +10,11 @@ const {
   sanitizeAssetForUser,
   sanitizeWorkspaceForUser,
   sanitizePreviewForUser,
+  getAssetFolder,
 } = require('../services/workspaceService')
+const {
+  recordAssetViewAndResolve,
+} = require('../services/workspaceAccessService')
 const { buildDownloadArtifact } = require('../services/documentArtifactService')
 const { recordEvent } = require('../services/eventService')
 const db = require('../db/init')
@@ -156,12 +160,35 @@ router.get('/assets/:assetId', authenticateToken, (req, res) => {
     })
   }
 
+  const access = recordAssetViewAndResolve({
+    sessionId: req.auth.sessionId,
+    asset,
+    sourceIp: req.ip || null,
+  })
+
+  if (!access.allowed) {
+    return res.status(access.status).json({
+      code: access.code,
+      message: access.message,
+    })
+  }
+
+  const responseAsset = {
+    ...access.responseAsset,
+    folder: getAssetFolder(access.responseAsset),
+  }
+  const preview = getAssetPreview(responseAsset)
+
   return res.json({
-    asset: req.auth.role === 'USER' ? sanitizeAssetForUser(asset) : asset,
-    preview:
+    asset:
       req.auth.role === 'USER'
-        ? sanitizePreviewForUser(getAssetPreview(asset))
-        : getAssetPreview(asset),
+        ? sanitizeAssetForUser(responseAsset)
+        : responseAsset,
+    preview:
+      req.auth.role === 'USER' ? sanitizePreviewForUser(preview) : preview,
+    ...(req.auth.role === 'USER'
+      ? {}
+      : { event: access.pipeline.event, pipeline: access.pipeline }),
   })
 })
 
@@ -193,16 +220,210 @@ router.post(
       },
     })
 
-    const postEventWorkspace = getWorkspace(req.auth.sessionId)
-    const responseAsset =
-      req.auth.role === 'USER' && postEventWorkspace?.workspaceType === 'DECOY'
-        ? getEquivalentAsset(asset.name, asset.type, 'DECOY') || asset
-        : asset
+    // The event pipeline is synchronous: a detection can change the session
+    // policy before the file artifact is prepared. Re-read the session after
+    // detection so every role observes the final policy decision for this request.
+    const postEventSession = db
+      .prepare(
+        'SELECT risk_score, risk_level, mode, status FROM sessions WHERE id = ?'
+      )
+      .get(req.auth.sessionId)
+
+    if (!postEventSession || postEventSession.status !== 'ACTIVE') {
+      db.prepare(
+        'INSERT INTO audit_logs (user_id, session_id, action, target_type, target_id, details_json) VALUES (?, ?, ?, ?, ?, ?)'
+      ).run(
+        req.auth.userId,
+        req.auth.sessionId,
+        'ASSET_DOWNLOAD_POLICY_BLOCKED',
+        'ASSET',
+        asset.id,
+        JSON.stringify({
+          reason: 'SESSION_NOT_ACTIVE_AFTER_DETECTION',
+          requestedWorkspaceType: asset.workspace_type,
+          sourceIp: req.ip || null,
+        })
+      )
+
+      return res.status(401).json({ message: 'Session is no longer active' })
+    }
+
+    const highRiskSession = ['HIGH', 'CRITICAL'].includes(
+      postEventSession.risk_level
+    )
+
+    if (highRiskSession && postEventSession.mode !== 'DECEPTION') {
+      db.prepare(
+        'INSERT INTO audit_logs (user_id, session_id, action, target_type, target_id, details_json) VALUES (?, ?, ?, ?, ?, ?)'
+      ).run(
+        req.auth.userId,
+        req.auth.sessionId,
+        'ASSET_DOWNLOAD_POLICY_BLOCKED',
+        'ASSET',
+        asset.id,
+        JSON.stringify({
+          reason: 'HIGH_RISK_POLICY_MISMATCH',
+          requestedAssetId: asset.id,
+          requestedWorkspaceType: asset.workspace_type,
+          deliveredAssetId: null,
+          deliveredWorkspaceType: null,
+          riskScore: postEventSession.risk_score,
+          riskLevel: postEventSession.risk_level,
+          mode: postEventSession.mode,
+          sourceIp: req.ip || null,
+        })
+      )
+
+      return res.status(403).json({
+        code: 'HIGH_RISK_POLICY_MISMATCH',
+        message:
+          'Download blocked because a HIGH or CRITICAL risk session is not in the required DECEPTION mode.',
+      })
+    }
+
+    const isSensitiveAsset = ['HIGH', 'CRITICAL'].includes(asset.sensitivity)
+    const recentDownloadBurst =
+      postEventSession.mode === 'MONITORED'
+        ? db
+            .prepare(
+              "SELECT id FROM detections WHERE session_id = ? AND rule_name = 'DOWNLOAD_BURST' AND created_at >= datetime('now', '-5 minutes') LIMIT 1"
+            )
+            .get(req.auth.sessionId)
+        : null
+    const monitoredDownloadBlock =
+      postEventSession.mode === 'MONITORED' &&
+      (isSensitiveAsset || Boolean(recentDownloadBurst))
+
+    if (monitoredDownloadBlock) {
+      const blockReason = recentDownloadBurst
+        ? 'MONITORED_DOWNLOAD_BURST'
+        : 'MONITORED_SENSITIVE_DOWNLOAD'
+
+      db.prepare(
+        'INSERT INTO audit_logs (user_id, session_id, action, target_type, target_id, details_json) VALUES (?, ?, ?, ?, ?, ?)'
+      ).run(
+        req.auth.userId,
+        req.auth.sessionId,
+        'ASSET_DOWNLOAD_POLICY_BLOCKED',
+        'ASSET',
+        asset.id,
+        JSON.stringify({
+          reason: blockReason,
+          triggeringRule: recentDownloadBurst ? 'DOWNLOAD_BURST' : null,
+          requestedAssetId: asset.id,
+          requestedWorkspaceType: asset.workspace_type,
+          sensitivity: asset.sensitivity,
+          deliveredAssetId: null,
+          deliveredWorkspaceType: null,
+          riskScore: postEventSession.risk_score,
+          riskLevel: postEventSession.risk_level,
+          mode: postEventSession.mode,
+          sourceIp: req.ip || null,
+        })
+      )
+
+      return res.status(403).json({
+        code: 'MONITORED_DOWNLOAD_BLOCKED',
+        message:
+          'Download blocked: the session is under enhanced monitoring and this request matches a restricted download policy.',
+      })
+    }
+
+    let responseAsset = asset
+    let policyDecision = 'ALLOW_NORMAL'
+
+    if (postEventSession.mode === 'DECEPTION') {
+      // A high-risk session must never receive the normal backing copy. This
+      // applies to ADMIN and USER alike, including the request that first
+      // caused the policy transition.
+      const decoyAsset = getEquivalentAsset(asset.name, asset.type, 'DECOY')
+
+      if (!decoyAsset || decoyAsset.workspace_type !== 'DECOY') {
+        db.prepare(
+          'INSERT INTO audit_logs (user_id, session_id, action, target_type, target_id, details_json) VALUES (?, ?, ?, ?, ?, ?)'
+        ).run(
+          req.auth.userId,
+          req.auth.sessionId,
+          'ASSET_DOWNLOAD_POLICY_BLOCKED',
+          'ASSET',
+          asset.id,
+          JSON.stringify({
+            reason: 'DECOY_COPY_UNAVAILABLE',
+            requestedAssetId: asset.id,
+            requestedWorkspaceType: asset.workspace_type,
+            deliveredAssetId: null,
+            deliveredWorkspaceType: null,
+            riskScore: postEventSession.risk_score,
+            riskLevel: postEventSession.risk_level,
+            mode: postEventSession.mode,
+            sourceIp: req.ip || null,
+          })
+        )
+
+        return res.status(403).json({
+          code: 'DECEPTION_COPY_UNAVAILABLE',
+          message:
+            'Download blocked because the active deception policy has no safe decoy copy for this asset.',
+        })
+      }
+
+      responseAsset = decoyAsset
+      policyDecision = 'ALLOW_DECOY'
+    } else if (asset.workspace_type !== 'NORMAL') {
+      db.prepare(
+        'INSERT INTO audit_logs (user_id, session_id, action, target_type, target_id, details_json) VALUES (?, ?, ?, ?, ?, ?)'
+      ).run(
+        req.auth.userId,
+        req.auth.sessionId,
+        'ASSET_DOWNLOAD_POLICY_BLOCKED',
+        'ASSET',
+        asset.id,
+        JSON.stringify({
+          reason: 'WORKSPACE_MODE_MISMATCH',
+          requestedWorkspaceType: asset.workspace_type,
+          deliveredAssetId: null,
+          deliveredWorkspaceType: null,
+          riskScore: postEventSession.risk_score,
+          riskLevel: postEventSession.risk_level,
+          mode: postEventSession.mode,
+          sourceIp: req.ip || null,
+        })
+      )
+
+      return res.status(403).json({
+        code: 'WORKSPACE_MODE_MISMATCH',
+        message:
+          'Download blocked because the requested asset does not match the active workspace policy.',
+      })
+    }
+
     const responsePreview =
       req.auth.role === 'USER'
         ? sanitizePreviewForUser(getAssetPreview(responseAsset))
         : getAssetPreview(responseAsset)
     const artifact = buildDownloadArtifact(responseAsset, responsePreview)
+
+    db.prepare(
+      'INSERT INTO audit_logs (user_id, session_id, action, target_type, target_id, details_json) VALUES (?, ?, ?, ?, ?, ?)'
+    ).run(
+      req.auth.userId,
+      req.auth.sessionId,
+      'ASSET_DOWNLOAD_POLICY_DECISION',
+      'ASSET',
+      asset.id,
+      JSON.stringify({
+        decision: policyDecision,
+        requestedAssetId: asset.id,
+        deliveredAssetId: responseAsset.id,
+        requestedWorkspaceType: asset.workspace_type,
+        deliveredWorkspaceType: responseAsset.workspace_type,
+        riskScore: postEventSession.risk_score,
+        riskLevel: postEventSession.risk_level,
+        mode: postEventSession.mode,
+        sourceIp: req.ip || null,
+        sizeBytes: artifact.sizeBytes,
+      })
+    )
 
     return res.status(201).json({
       asset:
@@ -258,25 +479,24 @@ router.post('/assets/:assetId/open', authenticateToken, (req, res) => {
     })
   }
 
-  const pipeline = recordEvent({
+  const access = recordAssetViewAndResolve({
     sessionId: req.auth.sessionId,
-    eventType: 'ASSET_VIEW',
-    action: 'VIEW_ASSET',
-    assetId: asset.id,
-    source: 'workspace',
-    riskImpact: 0,
-    details: {
-      assetName: asset.name,
-      sensitivity: asset.sensitivity,
-      workspaceType: asset.workspace_type,
-    },
+    asset,
+    sourceIp: req.ip || null,
   })
 
-  const postEventWorkspace = getWorkspace(req.auth.sessionId)
-  const responseAsset =
-    req.auth.role === 'USER' && postEventWorkspace?.workspaceType === 'DECOY'
-      ? getEquivalentAsset(asset.name, asset.type, 'DECOY') || asset
-      : asset
+  if (!access.allowed) {
+    return res.status(access.status).json({
+      code: access.code,
+      message: access.message,
+    })
+  }
+
+  const responseAsset = {
+    ...access.responseAsset,
+    folder: getAssetFolder(access.responseAsset),
+  }
+  const preview = getAssetPreview(responseAsset)
 
   return res.status(201).json({
     asset:
@@ -284,10 +504,10 @@ router.post('/assets/:assetId/open', authenticateToken, (req, res) => {
         ? sanitizeAssetForUser(responseAsset)
         : responseAsset,
     preview:
-      req.auth.role === 'USER'
-        ? sanitizePreviewForUser(getAssetPreview(responseAsset))
-        : getAssetPreview(responseAsset),
-    ...(req.auth.role === 'USER' ? {} : { event: pipeline.event, pipeline }),
+      req.auth.role === 'USER' ? sanitizePreviewForUser(preview) : preview,
+    ...(req.auth.role === 'USER'
+      ? {}
+      : { event: access.pipeline.event, pipeline: access.pipeline }),
   })
 })
 

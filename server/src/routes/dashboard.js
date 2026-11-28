@@ -67,67 +67,67 @@ router.get('/', authenticateToken, authorizeRoles('ADMIN'), (req, res) => {
       : {
           activeSessions: db
             .prepare(
-              "SELECT COUNT(*) AS count FROM sessions WHERE status = 'ACTIVE'"
+              "SELECT COUNT(*) AS count FROM sessions WHERE status = 'ACTIVE' AND is_simulation = 0"
             )
             .get().count,
           highRiskSessions: db
             .prepare(
-              "SELECT COUNT(*) AS count FROM sessions WHERE status = 'ACTIVE' AND risk_level IN ('HIGH', 'CRITICAL')"
+              "SELECT COUNT(*) AS count FROM sessions WHERE status = 'ACTIVE' AND is_simulation = 0 AND risk_level IN ('HIGH', 'CRITICAL')"
             )
             .get().count,
           openAlerts: db
             .prepare(
-              "SELECT COUNT(*) AS count FROM alerts WHERE status = 'OPEN'"
+              "SELECT COUNT(*) AS count FROM alerts a JOIN sessions s ON s.id = a.session_id WHERE a.status = 'OPEN' AND s.is_simulation = 0"
             )
             .get().count,
           detections24h: db
             .prepare(
-              "SELECT COUNT(*) AS count FROM detections WHERE created_at >= datetime('now', '-1 day')"
+              "SELECT COUNT(*) AS count FROM detections d JOIN sessions s ON s.id = d.session_id WHERE d.created_at >= datetime('now', '-1 day') AND s.is_simulation = 0"
             )
             .get().count,
           events24h: db
             .prepare(
-              "SELECT COUNT(*) AS count FROM events WHERE created_at >= datetime('now', '-1 day')"
+              "SELECT COUNT(*) AS count FROM events e JOIN sessions s ON s.id = e.session_id WHERE e.created_at >= datetime('now', '-1 day') AND s.is_simulation = 0"
             )
             .get().count,
           deceptionSessions: db
             .prepare(
-              "SELECT COUNT(*) AS count FROM sessions WHERE status = 'ACTIVE' AND mode = 'DECEPTION'"
+              "SELECT COUNT(*) AS count FROM sessions WHERE status = 'ACTIVE' AND is_simulation = 0 AND mode = 'DECEPTION'"
             )
             .get().count,
           riskDistribution: db
             .prepare(
-              "SELECT risk_level AS level, COUNT(*) AS count FROM sessions WHERE status = 'ACTIVE' GROUP BY risk_level"
+              "SELECT risk_level AS level, COUNT(*) AS count FROM sessions WHERE status = 'ACTIVE' AND is_simulation = 0 GROUP BY risk_level"
             )
             .all(),
           topRiskSessions: db
             .prepare(
-              'SELECT s.id, u.username, s.role, s.risk_score, s.risk_level, s.mode, s.status, s.last_activity_at FROM sessions s JOIN users u ON u.id = s.user_id ORDER BY s.risk_score DESC, s.last_activity_at DESC LIMIT 8'
+              'SELECT s.id, u.username, s.role, s.risk_score, s.risk_level, s.mode, s.status, s.last_activity_at FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.is_simulation = 0 ORDER BY s.risk_score DESC, s.last_activity_at DESC LIMIT 8'
             )
             .all(),
           recentSystemAlerts: db
             .prepare(
-              'SELECT a.id, a.session_id, a.severity, a.title, a.message, a.status, a.created_at, u.username FROM alerts a JOIN sessions s ON s.id = a.session_id JOIN users u ON u.id = s.user_id ORDER BY a.id DESC LIMIT 8'
+              'SELECT a.id, a.session_id, a.severity, a.title, a.message, a.status, a.created_at, u.username FROM alerts a JOIN sessions s ON s.id = a.session_id JOIN users u ON u.id = s.user_id WHERE s.is_simulation = 0 ORDER BY a.id DESC LIMIT 8'
             )
             .all(),
           recentSystemDetections: db
             .prepare(
-              'SELECT d.id, d.session_id, d.rule_name, d.risk_impact, d.created_at, u.username FROM detections d JOIN sessions s ON s.id = d.session_id JOIN users u ON u.id = s.user_id ORDER BY d.id DESC LIMIT 8'
+              'SELECT d.id, d.session_id, d.rule_name, d.risk_impact, d.created_at, u.username FROM detections d JOIN sessions s ON s.id = d.session_id JOIN users u ON u.id = s.user_id WHERE s.is_simulation = 0 ORDER BY d.id DESC LIMIT 8'
             )
             .all(),
           detectionFrequency: db
             .prepare(
-              "SELECT rule_name AS rule, COUNT(*) AS count FROM detections WHERE created_at >= datetime('now', '-1 day') GROUP BY rule_name ORDER BY count DESC LIMIT 8"
+              "SELECT d.rule_name AS rule, COUNT(*) AS count FROM detections d JOIN sessions s ON s.id = d.session_id WHERE d.created_at >= datetime('now', '-1 day') AND s.is_simulation = 0 GROUP BY d.rule_name ORDER BY count DESC LIMIT 8"
             )
             .all(),
           decoyInteractions24h: db
             .prepare(
-              "SELECT COUNT(*) AS count FROM events WHERE event_type = 'ASSET_VIEW' AND asset_id IN (SELECT id FROM assets WHERE workspace_type = 'DECOY') AND created_at >= datetime('now', '-1 day')"
+              "SELECT COUNT(*) AS count FROM events e JOIN sessions s ON s.id = e.session_id WHERE e.event_type = 'ASSET_VIEW' AND e.asset_id IN (SELECT id FROM assets WHERE workspace_type = 'DECOY') AND e.created_at >= datetime('now', '-1 day') AND s.is_simulation = 0"
             )
             .get().count,
           workspaceTransitions24h: db
             .prepare(
-              "SELECT COUNT(*) AS count FROM audit_logs WHERE action = 'POLICY_MODE_CHANGE' AND created_at >= datetime('now', '-1 day')"
+              "SELECT COUNT(*) AS count FROM audit_logs a LEFT JOIN sessions s ON s.id = a.session_id WHERE a.action = 'POLICY_MODE_CHANGE' AND a.created_at >= datetime('now', '-1 day') AND COALESCE(s.is_simulation, 0) = 0"
             )
             .get().count,
         }
@@ -135,10 +135,15 @@ router.get('/', authenticateToken, authorizeRoles('ADMIN'), (req, res) => {
   const admin =
     role === 'ADMIN'
       ? {
-          totalUsers: db.prepare('SELECT COUNT(*) AS count FROM users').get()
-            .count,
+          totalUsers: db
+            .prepare(
+              "SELECT COUNT(*) AS count FROM users WHERE username NOT LIKE 'decoydesk-simulation-%'"
+            )
+            .get().count,
           activeUsers: db
-            .prepare('SELECT COUNT(*) AS count FROM users WHERE is_active = 1')
+            .prepare(
+              "SELECT COUNT(*) AS count FROM users WHERE is_active = 1 AND username NOT LIKE 'decoydesk-simulation-%'"
+            )
             .get().count,
           enabledRules: db
             .prepare(
@@ -151,7 +156,9 @@ router.get('/', authenticateToken, authorizeRoles('ADMIN'), (req, res) => {
             )
             .get().count,
           inactiveUsers: db
-            .prepare('SELECT COUNT(*) AS count FROM users WHERE is_active = 0')
+            .prepare(
+              "SELECT COUNT(*) AS count FROM users WHERE is_active = 0 AND username NOT LIKE 'decoydesk-simulation-%'"
+            )
             .get().count,
           deniedAccess24h: db
             .prepare(

@@ -7,6 +7,7 @@ DecoyDesk currently has **two account roles**: `USER` and `ADMIN`. The analyst/s
 **Purpose:** use the synthetic workspace and experience policy-driven deception behaviour.
 
 Can:
+
 - Sign in with the account password.
 - View the personal dashboard/workspace.
 - Search, preview, and download synthetic resources.
@@ -15,6 +16,7 @@ Can:
 - Use the synthetic Internal Access Gateway where configured.
 
 Cannot:
+
 - View security risk/alert/detection telemetry exposed to ADMIN.
 - Investigate other users' sessions.
 - Use Security Center or Security Investigation.
@@ -26,6 +28,7 @@ Cannot:
 **Purpose:** monitor the platform, investigate evidence, triage alerts, and govern application resources.
 
 Can:
+
 - View Command Center, Session Monitor, Security Center, and Security Investigation.
 - Review session events, risk history, detection evidence, alerts, audit records, and related sessions.
 - Search investigation evidence by visible fields.
@@ -35,6 +38,7 @@ Can:
 - Review the administrative audit trail.
 
 Protection requirements:
+
 - ADMIN authentication requires password plus a six-digit TOTP authenticator code; no administrator session/JWT is issued until MFA succeeds in the normal flow.
 - High-impact administration requires a current trusted ADMIN session with LOW risk and NORMAL mode.
 - An administrator cannot deactivate the current account or change its own role.

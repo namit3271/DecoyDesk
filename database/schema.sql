@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS sessions (
   started_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   ended_at TEXT,
   last_activity_at TEXT,
+  is_simulation INTEGER NOT NULL DEFAULT 0 CHECK (is_simulation IN (0, 1)),
   FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
 
